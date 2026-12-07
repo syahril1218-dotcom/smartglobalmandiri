@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="favBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a1628"/>
+      <stop offset="50%" stop-color="#0f2a5c"/>
+      <stop offset="100%" stop-color="#0e7490"/>
+    </linearGradient>
+    <linearGradient id="favGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="url(#favBase)"/>
+  <polygon points="32,7 53,20 53,44 32,57 11,44 11,20" fill="none" stroke="url(#favGold)" stroke-width="1.2" opacity="0.9"/>
+  <path d="M 25 26 Q 25 22 29 22 L 38 22 Q 42 22 42 26 Q 42 30 38 30 L 30 30 Q 26 30 26 34 Q 26 38 30 38 L 38 38 Q 42 38 42 42"
+        stroke="url(#favGold)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="32" cy="14" r="1.2" fill="#fbbf24"/>
+  <circle cx="32" cy="50" r="1.2" fill="#fbbf24"/>
+</svg>

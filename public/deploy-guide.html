@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Panduan Deploy SGM - Step by Step</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1a202c; background: #f7fafc; padding: 20px; }
+  .container { max-width: 900px; margin: 0 auto; background: white; padding: 40px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+  h1 { color: #1e40af; margin-bottom: 8px; font-size: 28px; }
+  .subtitle { color: #64748b; margin-bottom: 30px; font-size: 14px; }
+  .step { margin-bottom: 40px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fafbfc; }
+  .step-num { display: inline-block; background: #1e40af; color: white; width: 36px; height: 36px; border-radius: 50%; text-align: center; line-height: 36px; font-weight: bold; margin-right: 12px; font-size: 16px; }
+  .step h2 { display: flex; align-items: center; color: #1e293b; font-size: 20px; margin-bottom: 16px; }
+  .step h3 { color: #1e40af; margin: 16px 0 8px; font-size: 15px; }
+  .step p { margin-bottom: 10px; color: #475569; }
+  .step ol, .step ul { margin: 12px 0 12px 24px; color: #475569; }
+  .step li { margin-bottom: 6px; }
+  .step .url { background: #eff6ff; padding: 8px 12px; border-radius: 6px; font-family: monospace; color: #1e40af; word-break: break-all; margin: 8px 0; display: block; }
+  .step .click { background: #fef3c7; padding: 6px 10px; border-radius: 4px; font-weight: 600; color: #92400e; }
+  .step .type { background: #d1fae5; padding: 6px 10px; border-radius: 4px; font-family: monospace; color: #065f46; }
+  .step .expect { background: #f0fdf4; padding: 12px; border-left: 4px solid #16a34a; margin: 12px 0; font-size: 14px; }
+  .step .warn { background: #fef2f2; padding: 12px; border-left: 4px solid #dc2626; margin: 12px 0; font-size: 14px; }
+  .step .tip { background: #eff6ff; padding: 12px; border-left: 4px solid #2563eb; margin: 12px 0; font-size: 14px; }
+  .step img { max-width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; margin: 12px 0; }
+  .progress { background: #e0e7ff; padding: 4px; border-radius: 12px; margin-bottom: 30px; }
+  .progress-bar { background: #1e40af; color: white; padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+  .btn { display: inline-block; background: #1e40af; color: white; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: 600; margin: 8px 0; }
+  .btn:hover { background: #1e3a8a; }
+  .btn-green { background: #16a34a; }
+  .btn-green:hover { background: #15803d; }
+  code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; color: #be123c; }
+  .toc { background: #f8fafc; padding: 16px; border-radius: 8px; margin-bottom: 30px; }
+  .toc h3 { margin-bottom: 10px; color: #1e40af; }
+  .toc ol { margin-left: 24px; }
+  .toc li { margin-bottom: 4px; }
+  .toc a { color: #1e40af; text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🚀 Panduan Deploy PT. Smart Global Mandiri ke Vercel</h1>
+  <p class="subtitle">Step-by-step dari awal sampai website live · Total biaya: Rp 0 · Waktu: 30-45 menit</p>
+
+  <div class="progress">
+    <div class="progress-bar">📊 Progress: 0/7 langkah selesai</div>
+  </div>
+
+  <div class="toc">
+    <h3>📋 Daftar Isi</h3>
+    <ol>
+      <li><a href="#step1">Buat Akun GitHub</a></li>
+      <li><a href="#step2">Buat Database PostgreSQL di Neon</a></li>
+      <li><a href="#step3">Download & Extract ZIP Project</a></li>
+      <li><a href="#step4">Push Code ke GitHub</a></li>
+      <li><a href="#step5">Deploy ke Vercel + Set Environment Variables</a></li>
+      <li><a href="#step6">Seed Database (isi 682 produk)</a></li>
+      <li><a href="#step7">Verifikasi & Test Website</a></li>
+    </ol>
+  </div>
+
+  <!-- STEP 1 -->
+  <div class="step" id="step1">
+    <h2><span class="step-num">1</span>Buat Akun GitHub</h2>
+    <p>GitHub tempat menyimpan code Anda. Vercel akan ambil code dari sini untuk deploy.</p>
+
+    <p><strong>🔗 Buka URL:</strong></p>
+    <span class="url">https://github.com/signup</span>
+
+    <p><strong>Yang akan Anda lihat:</strong></p>
+    <img src="guide-03-github-signup.png" alt="GitHub signup page">
+
+    <h3>📝 Isi Form Pendaftaran:</h3>
+    <ol>
+      <li><span class="click">Enter your email</span> → ketik email Anda (misal: <span class="type">smartglobalmandiri@gmail.com</span>)</li>
+      <li><span class="click">Create a password</span> → ketik password yang kuat (min 15 karakter, ada huruf+angka+simbol)</li>
+      <li><span class="click">Enter a username</span> → ketik username (misal: <span class="type">smartglobalmandiri</span>)</li>
+      <li>Centang <span class="click">"Email preferences"</span> (opsional)</li>
+      <li>Klik tombol <span class="click">"Create account"</span></li>
+    </ol>
+
+    <div class="expect">✅ <strong>Berhasil:</strong> GitHub kirim email verifikasi. Buka email Anda, klik link verifikasi. Setelah itu, Anda akan masuk ke dashboard GitHub.</div>
+
+    <div class="warn">⚠️ <strong>Penting:</strong> Catat username & password GitHub di tempat aman. Ini akan dipakai terus.</div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="step" id="step2">
+    <h2><span class="step-num">2</span>Buat Database PostgreSQL di Neon</h2>
+    <p>Neon menyediakan PostgreSQL gratis (0.5GB, cukup untuk 10rb+ produk). Ini pengganti SQLite yang tidak bisa jalan di Vercel.</p>
+
+    <p><strong>🔗 Buka URL:</strong></p>
+    <span class="url">https://neon.com</span>
+
+    <p><strong>Yang akan Anda lihat:</strong></p>
+    <img src="guide-01-neon-home.png" alt="Neon homepage">
+
+    <h3>📝 Cara Daftar:</h3>
+    <ol>
+      <li>Klik tombol <span class="click">"Sign up"</span> di pojok kanan atas</li>
+      <li>Pilih <span class="click">"Continue with GitHub"</span> (lebih mudah, pakai akun GitHub yang baru dibuat)</li>
+      <li>Authorize Neon → klik <span class="click">"Authorize"</span></li>
+      <li>Isi form "Create your first project":
+        <ul>
+          <li><strong>Project name</strong>: ketik <span class="type">sgm-database</span></li>
+          <li><strong>Database name</strong>: ketik <span class="type">sgm</span></li>
+          <li><strong>Region</strong>: pilih <span class="click">"Singapore (ap-southeast-1)"</span> (terdekat Indonesia)</li>
+          <li><strong>Postgres version</strong>: biarkan default (16)</li>
+        </ul>
+      </li>
+      <li>Klik <span class="click">"Create project"</span></li>
+    </ol>
+
+    <div class="expect">✅ <strong>Berhasil:</strong> Halaman akan menampilkan "Connection Details". Ada string panjang seperti:
+    <br><code>postgresql://sgm_owner:abc123xyz@ep-cool-name-123456.us-east-2.aws.neon.tech/sgm?sslmode=require</code>
+    <br><strong>COPY STRING INI — ini adalah DATABASE_URL Anda!</strong></div>
+
+    <div class="warn">⚠️ <strong>JANGAN hilangkan</strong> bagian <code>?sslmode=require</code> di akhir. Itu wajib untuk koneksi SSL.</div>
+
+    <div class="tip">💡 <strong>Simpan di Notepad:</strong> Paste connection string ini di Notepad atau Notes. Anda akan butuh ini di Step 5.</div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="step" id="step3">
+    <h2><span class="step-num">3</span>Download & Extract ZIP Project</h2>
+
+    <p><strong>📥 Download ZIP dari link ini:</strong></p>
+    <a href="sgm-website-deploy.zip" class="btn btn-green">⬇️ Download sgm-website-deploy.zip (7.7 MB)</a>
+
+    <h3>📂 Cara Extract:</h3>
+    <ol>
+      <li>Setelah download, buka folder <strong>Downloads</strong> di komputer Anda</li>
+      <li>Klik kanan file <code>sgm-website-deploy.zip</code></li>
+      <li>Pilih <span class="click">"Extract All..."</span> (Windows) atau <span class="click">"Open With → Archive Utility"</span> (Mac)</li>
+      <li>Pilih lokasi extract (misal: <code>Desktop</code> atau <code>Documents</code>)</li>
+      <li>Klik <span class="click">"Extract"</span></li>
+    </ol>
+
+    <div class="expect">✅ <strong>Berhasil:</strong> Folder <code>smart-global-mandiri</code> (atau <code>sgm-website-deploy</code>) muncul berisi ratusan file & folder (src/, prisma/, public/, dll).</div>
+  </div>
+
+  <!-- STEP 4 -->
+  <div class="step" id="step4">
+    <h2><span class="step-num">4</span>Push Code ke GitHub</h2>
+    <p>Upload semua file project ke GitHub repo. Vercel akan ambil dari sini.</p>
+
+    <h3>🔨 Cara Termudah: Pakai GitHub Web (tanpa install apapun)</h3>
+    <ol>
+      <li>Buka <span class="url">https://github.com/new</span></li>
+      <li>Isi form:
+        <ul>
+          <li><strong>Repository name</strong>: <span class="type">smart-global-mandiri</span></li>
+          <li><strong>Description</strong>: <span class="type">Website toko online PT. Smart Global Mandiri</span></li>
+          <li><strong>Visibility</strong>: pilih <span class="click">"Private"</span> (recommended)</li>
+          <li><strong>Jangan centang</strong> "Add a README file" atau apapun</li>
+        </ul>
+      </li>
+      <li>Klik <span class="click">"Create repository"</span></li>
+      <li>Anda akan lihat halaman kosong dengan instruksi. <strong>Scroll ke bagian</strong> <span class="click">"...or push an existing repository from the command line"</span></li>
+    </ol>
+
+    <h3>📤 Upload File (2 cara, pilih salah satu):</h3>
+
+    <p><strong>Cara A — Drag & Drop (paling mudah, tanpa install):</strong></p>
+    <ol>
+      <li>Di halaman repo GitHub yang baru, klik <span class="click">"uploading an existing file"</span> (link biru)</li>
+      <li>Buka folder project hasil extract di komputer</li>
+      <li>Pilih SEMUA file (Ctrl+A / Cmd+A)</li>
+      <li>Drag semua file ke area "drag files here" di GitHub</li>
+      <li>Tunggu upload selesai (mungkin butuh beberapa menit)</li>
+      <li>Di bagian "Commit changes", ketik pesan: <span class="type">Initial commit: SGM website</span></li>
+      <li>Klik <span class="click">"Commit changes"</span></li>
+    </ol>
+
+    <div class="warn">⚠️ <strong>Penting:</strong> Jangan upload folder <code>node_modules/</code> atau <code>.next/</code> (sudah di-exclude, tapi pastikan tidak ter-copy). Kalau terlalu berat, skip folder tersebut.</div>
+
+    <p><strong>Cara B — Pakai Git Command (lebih cepat, butuh install Git):</strong></p>
+    <ol>
+      <li>Install Git dari <span class="url">https://git-scm.com/downloads</span></li>
+      <li>Buka Terminal (Mac) atau Command Prompt (Windows)</li>
+      <li> Navigate ke folder project: <code>cd Desktop/sgm-website-deploy</code> (atau lokasi extract Anda)</li>
+      <li>Jalankan perintah berikut satu per satu:
+        <pre style="background:#1e293b;color:#e2e8f0;padding:12px;border-radius:6px;overflow-x:auto;font-size:12px;margin:8px 0">git init
+git add .
+git commit -m "Initial commit: SGM website"
+git branch -M main
+git remote add origin https://github.com/USERNAME-ANDA/smart-global-mandiri.git
+git push -u origin main</pre>
+        <br>Ganti <code>USERNAME-ANDA</code> dengan username GitHub Anda.
+      </li>
+    </ol>
+
+    <div class="expect">✅ <strong>Berhasil:</strong> Buka https://github.com/USERNAME-ANDA/smart-global-mandiri — Anda akan lihat semua file project di sana.</div>
+  </div>
+
+  <!-- STEP 5 -->
+  <div class="step" id="step5">
+    <h2><span class="step-num">5</span>Deploy ke Vercel + Set Environment Variables</h2>
+    <p>Vercel akan ambil code dari GitHub, build, dan publish sebagai website live.</p>
+
+    <p><strong>🔗 Buka URL:</strong></p>
+    <span class="url">https://vercel.com/signup</span>
+
+    <p><strong>Yang akan Anda lihat:</strong></p>
+    <img src="guide-02-vercel-signup.png" alt="Vercel signup page">
+
+    <h3>📝 Cara Daftar:</h3>
+    <ol>
+      <li>Klik <span class="click">"Continue with GitHub"</span> (pakai akun GitHub yang sama)</li>
+      <li>Authorize Vercel → klik <span class="click">"Authorize Vercel"</span></li>
+      <li>Isi form:
+        <ul>
+          <li><strong>What is your name?</strong>: ketik nama Anda</li>
+          <li><strong>What is the name of your team?</strong>: ketik <span class="type">Personal Account</span> (free)</li>
+        </ul>
+      </li>
+      <li>Pilih plan <span class="click">"Hobby"</span> (GRATIS)</li>
+    </ol>
+
+    <h3>🚀 Mulai Deploy:</h3>
+    <ol>
+      <li>Setelah login, klik <span class="click">"Add New..."</span> → <span class="click">"Project"</span></li>
+      <li>Di bagian "Import Git Repository", cari <span class="type">smart-global-mandiri</span></li>
+      <li>Klik tombol <span class="click">"Import"</span> di samping nama repo</li>
+    </ol>
+
+    <h3>⚙️ Konfigurasi Project (PENTING!):</h3>
+    <p>Jangan klik Deploy dulu! Scroll ke bawah sampai ketemu <strong>"Environment Variables"</strong>. Tambahkan variable berikut (klik "Add" setiap selesai 1 variable):</p>
+
+    <table style="width:100%; border-collapse: collapse; margin: 12px 0; font-size: 13px;">
+      <tr style="background:#1e40af; color:white;">
+        <th style="padding:8px; text-align:left; border:1px solid #1e3a8a;">Key</th>
+        <th style="padding:8px; text-align:left; border:1px solid #1e3a8a;">Value</th>
+        <th style="padding:8px; text-align:left; border:1px solid #1e3a8a;">Wajib?</th>
+      </tr>
+      <tr>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">DATABASE_URL</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace; word-break:break-all;">postgresql://... (dari Neon, Step 2)</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; background:#fef2f2;">✅ WAJIB</td>
+      </tr>
+      <tr>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">CRON_SECRET</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">string acak 32 karakter (generate di random-keygen.com)</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; background:#fef2f2;">✅ WAJIB</td>
+      </tr>
+      <tr>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">NEXT_PUBLIC_SITE_URL</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">https://smart-global-mandiri.vercel.app</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; background:#fef2f2;">✅ WAJIB</td>
+      </tr>
+      <tr>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">WA_VERIFY_TOKEN</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">sgm_verify_2024</td>
+        <td style="padding:8px; border:1px solid #e2e8f0;">opsional</td>
+      </tr>
+      <tr>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">TELEGRAM_BOT_TOKEN</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">token dari @BotFather (kosongkan dulu)</td>
+        <td style="padding:8px; border:1px solid #e2e8f0;">opsional</td>
+      </tr>
+      <tr>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">TELEGRAM_CHAT_ID</td>
+        <td style="padding:8px; border:1px solid #e2e8f0; font-family:monospace;">chat ID grup/channel (kosongkan dulu)</td>
+        <td style="padding:8px; border:1px solid #e2e8f0;">opsional</td>
+      </tr>
+    </table>
+
+    <h3>🔑 Generate CRON_SECRET:</h3>
+    <ol>
+      <li>Buka <span class="url">https://random-keygen.com</span></li>
+      <li>Cari bagian "Random Key Generator" → copy string pertama (32 karakter hex)</li>
+      <li>Paste sebagai value <code>CRON_SECRET</code> di Vercel</li>
+    </ol>
+
+    <h3>🚀 Deploy!</h3>
+    <ol>
+      <li>Setelah semua env var ditambah, klik tombol besar <span class="click">"Deploy"</span> (biru)</li>
+      <li>Tunggu 2-5 menit. Akan muncul layar dengan animasi "Deploying..."</li>
+      <li>Vercel akan run: <code>Install → Build → Deploy</code></li>
+    </ol>
+
+    <div class="expect">✅ <strong>Berhasil:</strong> Akan muncul pesan "Congratulations!" dengan confetti 🎉 dan URL website Anda:
+    <br><code>https://smart-global-mandiri.vercel.app</code> (atau nama lain sesuai repo)
+    <br><strong>Klik URL tersebut</strong> — website sudah live! Tapi database masih kosong...</div>
+
+    <div class="warn">⚠️ <strong>Jika deploy gagal:</strong> Klik tab "Logs" di Vercel. Cari error merah. Screenshot dan kirim ke saya untuk troubleshoot.</div>
+  </div>
+
+  <!-- STEP 6 -->
+  <div class="step" id="step6">
+    <h2><span class="step-num">6</span>Seed Database (Isi 682 Produk)</h2>
+    <p>Website sudah live tapi database kosong. Perlu isi data 682 produk + 63 kategori + 8 quick reply templates.</p>
+
+    <h3>📦 Install Vercel CLI (butuh Node.js):</h3>
+    <ol>
+      <li>Cek apakah Node.js sudah terinstall: buka Terminal/CMD, ketik <code>node --version</code>
+        <ul>
+          <li>Kalau muncul "v18.x" atau lebih tinggi → lanjut</li>
+          <li>Kalau error → install dari <span class="url">https://nodejs.org</span> (pilih LTS)</li>
+        </ul>
+      </li>
+      <li>Install Vercel CLI: <code>npm install -g vercel</code></li>
+      <li>Login: <code>vercel login</code> → pilih "GitHub" → authorize</li>
+    </ol>
+
+    <h3>🌐 Pull Environment Variables dari Vercel:</h3>
+    <ol>
+      <li>Buka Terminal di folder project (yang sudah di-extract di Step 3)</li>
+      <li>Jalankan: <code>vercel env pull .env.local</code>
+        <br>(Ini akan download semua env vars dari Vercel ke file .env.local)</li>
+    </ol>
+
+    <h3>🌱 Jalankan Script Seed:</h3>
+    <ol>
+      <li>Install dependencies: <code>bun install</code> (atau <code>npm install</code>)</li>
+      <li>Push schema ke database: <code>bun run db:push</code>
+        <br>(Akan muncul pesan "Your database is now in sync")</li>
+      <li>Seed 665 produk: <code>bun run scripts/seed.ts</code>
+        <br>(Tunggu 1-2 menit, akan muncul "✅ Seed completed successfully!")</li>
+      <li>Tambah 17 produk prioritas: <code>bun run scripts/add_priority_data.ts</code></li>
+    </ol>
+
+    <div class="expect">✅ <strong>Berhasil:</strong> Buka website Anda (<code>https://smart-global-mandiri.vercel.app</code>) — sekarang sudah ada 682 produk di 63 kategori!</div>
+
+    <div class="tip">💡 <strong>Alternatif tanpa install Node.js:</strong> Kalau Anda tidak mau install Node.js, Anda bisa tambah produk manual via admin dashboard. Tapi ini akan lama (682 produk). Recommended: install Node.js dan jalankan script seed.</div>
+  </div>
+
+  <!-- STEP 7 -->
+  <div class="step" id="step7">
+    <h2><span class="step-num">7</span>Verifikasi & Test Website</h2>
+    <p>Pastikan semua fitur berjalan dengan baik.</p>
+
+    <h3>✅ Test Customer Side:</h3>
+    <ol>
+      <li>Buka <code>https://smart-global-mandiri.vercel.app</code></li>
+      <li>✅ Homepage tampil dengan logo SGM (gold + cyan) + header gradient</li>
+      <li>✅ Klik kategori (misal "CCTV") → produk muncul</li>
+      <li>✅ Klik salah satu produk → modal detail terbuka</li>
+      <li>✅ Klik tombol hijau "Chat via WhatsApp" → langsung buka WhatsApp dengan pesan terisi</li>
+      <li>✅ Klik tombol chat (kiri bawah) → AI chatbot merespon</li>
+      <li>✅ Coba ketik "halo" → AI balas</li>
+      <li>✅ Coba ketik "saya cari CCTV" → AI kasih produk CCTV dari DB</li>
+      <li>✅ Test di HP → tampil responsive</li>
+    </ol>
+
+    <h3>✅ Test Admin Side:</h3>
+    <ol>
+      <li>Buka <code>https://smart-global-mandiri.vercel.app/?view=admin</code></li>
+      <li>Login: <code>admin</code> / <code>admin123</code></li>
+      <li>✅ Dashboard menampilkan statistik (682 produk, 63 kategori)</li>
+      <li>✅ Tab "Produk" → CRUD produk jalan</li>
+      <li>✅ Tab "Customer CRM" → kosong (normal, belum ada customer)</li>
+      <li>✅ Tab "Live Traffic" → akan muncul visitor (Anda sendiri)</li>
+      <li>✅ Tab "Quick Reply" → 8 template default sudah ada</li>
+      <li>✅ Tab "Analytics" → chart tampil</li>
+      <li>✅ Tab "Platform Setup" → semua status "NOT SETUP" (normal, belum ada API)</li>
+    </ol>
+
+    <h3>✅ Test SEO:</h3>
+    <ol>
+      <li>Buka <code>https://smart-global-mandiri.vercel.app/sitemap.xml</code> → XML muncul dengan 746 URLs</li>
+      <li>Buka <code>https://smart-global-mandiri.vercel.app/robots.txt</code> → text muncul</li>
+      <li>View page source (Ctrl+U) → cari "application/ld+json" → ada JSON-LD Organization & WebSite</li>
+    </ol>
+
+    <h3>✅ Setup Platform (Opsional, untuk broadcast):</h3>
+    <ol>
+      <li>Buka tab "Platform Setup" di admin</li>
+      <li>Mulai dengan <strong>Telegram</strong> (paling mudah):
+        <ul>
+          <li>Buka Telegram → cari <code>@BotFather</code> → ketik <code>/newbot</code></li>
+          <li>Buat bot → dapat token → paste di field Telegram</li>
+          <li>Klik "Simpan Pengaturan" → "Test Connection"</li>
+        </ul>
+      </li>
+      <li>Test broadcast: tab "Broadcast" → "Quick Broadcast" → pilih produk → "Kirim ke Semua Platform"</li>
+      <li>Cek Telegram → pesan broadcast masuk!</li>
+    </ol>
+
+    <div class="expect">🎉 <strong>SELAMAT! Website SGM Anda sudah live dan fully functional!</strong>
+    <br><br>
+    URL: <code>https://smart-global-mandiri.vercel.app</code>
+    <br>Admin: <code>https://smart-global-mandiri.vercel.app/?view=admin</code>
+    <br><br>
+    Sekarang tinggal:
+    <ul>
+      <li>📌 Submit URL ke Google Search Console (https://search.google.com/search-console)</li>
+      <li>📌 Share URL ke social media</li>
+      <li>📌 Setup API WhatsApp/Facebook/Instagram kalau butuh broadcast</li>
+      <li>📌 Tambah produk baru via admin</li>
+    </ul>
+    </div>
+  </div>
+
+  <div style="background: linear-gradient(135deg, #1e40af 0%, #7c3aed 100%); color: white; padding: 24px; border-radius: 8px; margin-top: 30px;">
+    <h2 style="color: white; margin-bottom: 12px;">🎯 Sudah Selesai? Bagaimana Hasilnya?</h2>
+    <p style="margin-bottom: 12px;">Kalau semua step sudah dilakukan dan website live, kirim screenshot URL website Anda ke saya untuk verifikasi final.</p>
+    <p style="margin-bottom: 0; font-size: 13px; opacity: 0.9;">Kalau ada error di step manapun, screenshot error tersebut dan kirim ke saya — saya bantu troubleshoot.</p>
+  </div>
+
+  <p style="text-align: center; color: #64748b; font-size: 12px; margin-top: 30px;">
+    © 2024 PT. Smart Global Mandiri (SGM) · Panduan Deploy Vercel
+  </p>
+</div>
+</body>
+</html>

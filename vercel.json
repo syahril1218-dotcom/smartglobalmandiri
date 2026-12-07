@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/broadcast/run",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/seo/auto-inspect",
+      "schedule": "0 3 * * *"
+    }
+  ],
+  "functions": {
+    "src/app/api/ai/**/*.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/**/*.ts": {
+      "maxDuration": 30
+    }
+  },
+  "regions": ["sin1"],
+  "framework": "nextjs",
+  "buildCommand": "node scripts/setup-zai-config.js && bun run db:generate && next build",
+  "installCommand": "bun install"
+}

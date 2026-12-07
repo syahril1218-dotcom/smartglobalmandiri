@@ -1,0 +1,6 @@
+examples/
+skills/
+tests/
+*.log
+.zscripts/
+mini-services/
