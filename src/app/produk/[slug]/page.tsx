@@ -7,10 +7,16 @@ import type { Metadata } from 'next'
 export const revalidate = 60
 export const dynamicParams = true
 
-/** Pre-render semua produk aktif saat build → instant LCP + HTML pasti ada utk Googlebot. */
+/** Pre-render produk aktif saat build kalau DB tersedia → instant LCP + HTML utk Googlebot.
+ *  Kalau DB unavailable saat build (mis. DATABASE_URL belum set di Vercel build env),
+ *  return [] → route render dinamis saat request (dynamicParams=true). */
 export async function generateStaticParams() {
-  const products = await db.product.findMany({ where: { isActive: true }, select: { slug: true } })
-  return products.map(p => ({ slug: p.slug }))
+  try {
+    const products = await db.product.findMany({ where: { isActive: true }, select: { slug: true } })
+    return products.map(p => ({ slug: p.slug }))
+  } catch {
+    return []
+  }
 }
 
 /** Generate SEO metadata per product — Google lihat ini saat crawl */

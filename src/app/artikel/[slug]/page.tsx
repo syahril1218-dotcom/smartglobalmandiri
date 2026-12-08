@@ -3,7 +3,8 @@ import type { Metadata } from 'next'
 import { ArticleImage } from './article-image'
 import { waArtikelText } from '@/lib/wa-message'
 
-export const revalidate = 60
+// force-dynamic: render saat request (hindari query DB saat build — DATABASE_URL belum tentu ada di build env)
+export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params

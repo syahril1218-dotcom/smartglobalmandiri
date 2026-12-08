@@ -3,7 +3,8 @@ import IklanKndCard from './knd-client'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 
-export const revalidate = 3600
+// force-dynamic: render saat request (hindari query DB saat build)
+export const dynamic = 'force-dynamic'
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
 

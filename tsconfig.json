@@ -42,6 +42,10 @@
     "tests",
     "mini-services",
     "scripts",
-    "examples"
+    "examples",
+    "download",
+    "upload",
+    "tool-results",
+    "db"
   ]
 }

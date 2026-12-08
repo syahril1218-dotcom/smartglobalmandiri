@@ -2,7 +2,8 @@ import { db } from '@/lib/db'
 import { MarketingClient } from '../digital-card/marketing-client'
 import type { Metadata } from 'next'
 
-export const revalidate = 60
+// force-dynamic: render saat request (hindari query DB saat build)
+export const dynamic = 'force-dynamic'
 
 // HALAMAN /promo-gratis — URL fresh supaya WhatsApp fetch OG image baru
 // og:title & og:description KOSONG → WA tampilkan poster sebagai LARGE FULL-WIDTH preview

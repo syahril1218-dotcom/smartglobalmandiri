@@ -2,7 +2,8 @@ import { db } from '@/lib/db'
 import { MarketingClient } from './marketing-client'
 import type { Metadata } from 'next'
 
-export const revalidate = 60
+// force-dynamic: render saat request (hindari query DB saat build)
+export const dynamic = 'force-dynamic'
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
 
