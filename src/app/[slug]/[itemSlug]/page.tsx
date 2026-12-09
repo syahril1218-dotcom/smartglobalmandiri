@@ -13,7 +13,11 @@ import { SiteProductDetailClient } from '@/components/site/site-product-detail-c
 export const dynamic = 'force-dynamic'
 export const dynamicParams = true
 
-type Params = { siteSlug: string; slug: string }
+// NOTE: Route ini dulunya [siteSlug]/[slug] — direname ke [slug]/[itemSlug] supaya
+// tidak konflik dengan [slug]/page.tsx (shortlink kartu nama) di level root.
+// Next.js melarang 2 dynamic segment beda nama di level yang sama (error 500 runtime).
+// URL /<site>/<produk> TIDAK berubah — cuma nama param internal.
+type Params = { slug: string; itemSlug: string }
 
 /** theme-color per-site (dari registry statis — tidak butuh DB). */
 export async function generateViewport({
@@ -21,8 +25,8 @@ export async function generateViewport({
 }: {
   params: Promise<Params>
 }): Promise<Viewport> {
-  const { siteSlug } = await params
-  const reg = getSubSite(siteSlug)
+  const { slug } = await params
+  const reg = getSubSite(slug)
   return { themeColor: reg?.gradient[0] ?? '#1e3a8a' }
 }
 
@@ -31,14 +35,13 @@ export async function generateMetadata({
 }: {
   params: Promise<Params>
 }): Promise<Metadata> {
-  const { siteSlug, slug } = await params
-  // Slug bukan sub-site terdaftar → tidak index (bukan rute ini tangannya, tapi guard).
-  if (!getSubSite(siteSlug)) {
+  const { slug, itemSlug } = await params
+  if (!getSubSite(slug)) {
     return { title: 'Produk tidak ditemukan', robots: { index: false, follow: false } }
   }
-  const site = await resolveSite(siteSlug)
+  const site = await resolveSite(slug)
   if (!site) return { title: 'Produk tidak ditemukan', robots: { index: false, follow: false } }
-  const p = await fetchSiteProduct(siteSlug, slug)
+  const p = await fetchSiteProduct(slug, itemSlug)
   if (!p) return { title: 'Produk tidak ditemukan', robots: { index: false, follow: false } }
   return siteProductMetadata(site, p)
 }
@@ -48,16 +51,15 @@ export default async function SiteProductPage({
 }: {
   params: Promise<Params>
 }) {
-  const { siteSlug, slug } = await params
-  if (!getSubSite(siteSlug)) notFound()
+  const { slug, itemSlug } = await params
+  if (!getSubSite(slug)) notFound()
 
-  const site = await resolveSite(siteSlug)
+  const site = await resolveSite(slug)
   if (!site || !site.isActive) notFound()
 
-  const p = await fetchSiteProduct(siteSlug, slug)
+  const p = await fetchSiteProduct(slug, itemSlug)
   if (!p) notFound()
 
-  // Server-side view tracking (terhitung meski JS off — in-app browser WA/Telegram/crawler)
   try {
     await db.product.update({
       where: { id: p.id },
