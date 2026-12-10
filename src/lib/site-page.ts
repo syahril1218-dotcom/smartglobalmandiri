@@ -100,7 +100,6 @@ export async function fetchSiteProduct(siteSlug: string, slug: string) {
     where: { slug, siteId: siteSlug, isActive: true },
     include: {
       category: { select: { id: true, name: true, slug: true } },
-      site: true,
     },
   })
 }

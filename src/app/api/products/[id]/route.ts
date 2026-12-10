@@ -51,28 +51,54 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const session = getSession(req.headers.get('cookie'))
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id } = await params
-  const body = await req.json()
+  try {
+    const body = await req.json()
 
-  const data: any = { ...body }
-  if (data.price != null) data.price = parseInt(data.price)
-  if (data.originalPrice != null) data.originalPrice = parseInt(data.originalPrice)
-  if (data.stock != null) data.stock = parseInt(data.stock)
-  if (data.categoryId != null) data.categoryId = parseInt(data.categoryId)
+    // Keywords length cap (Req 5): max 5000 char per keyword field.
+    const KW_MAX = 5000
+    for (const f of ['keywords', 'seoKeywords', 'seoKeywordsList'] as const) {
+      const v = (body as any)[f]
+      if (typeof v === 'string' && v.length > KW_MAX) {
+        return NextResponse.json({ error: `Field ${f} melebihi ${KW_MAX} char (${v.length}). Potong dahulu.` }, { status: 400 })
+      }
+    }
 
-  // Ambil isActive lama sebelum update — untuk deteksi transisi → active (ping real-time
-  // HANYA saat reaktivasi, supaya edit produk aktif tetap cepat. Cron harian safety net).
-  const before = await db.product.findUnique({ where: { id }, select: { isActive: true } })
+    // Explicit field map (NO raw spread) — empty string → null untuk nullable (hindari FK/clean DB).
+    const data: any = {}
+    const NULLABLE_STR = ['description','shortDesc','imageUrl','images','keywords','location',
+      'seoTitle','seoDescription','seoH1','seoH2','seoH3','seoKeywords','seoKeywordsList',
+      'iklanHooked','floatingWaText','shareWaText','tipe','brand','spesifikasi','whatsappClosing',
+      'videoUrl','priceLabel','cpNama','cpWhatsapp','cpEmail','cpToko','cpEcommerce','cpSosmed',
+      'cpLokasi','cpCatatan','gambarTambahan','siteId']
+    for (const f of NULLABLE_STR) {
+      if (f in body) data[f] = body[f] === '' ? null : body[f]
+    }
+    // Numeric — parse hanya kalau non-empty non-null (NaN crash dihindari).
+    for (const f of ['price','originalPrice','stock','categoryId','priceMin','priceMax']) {
+      if (body[f] !== undefined && body[f] !== null && body[f] !== '') data[f] = Number(body[f])
+    }
+    // Boolean
+    for (const f of ['isFeatured','isPremium','isActive','seoKeywordsVisible']) {
+      if (f in body) data[f] = !!body[f]
+    }
 
-  const product = await db.product.update({
-    where: { id },
-    data,
-    include: { category: true },
-  })
-  if (before && !before.isActive && product.isActive) {
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
-    await pingContentIndexNow(`${siteUrl}/produk/${product.slug}`, siteUrl)
+    // Ambil isActive lama sebelum update — untuk deteksi transisi → active (ping real-time
+    // HANYA saat reaktivasi, supaya edit produk aktif tetap cepat. Cron harian safety net).
+    const before = await db.product.findUnique({ where: { id }, select: { isActive: true } })
+
+    const product = await db.product.update({
+      where: { id },
+      data,
+      include: { category: true },
+    })
+    if (before && !before.isActive && product.isActive) {
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
+      await pingContentIndexNow(`${siteUrl}/produk/${product.slug}`, siteUrl)
+    }
+    return NextResponse.json(product)
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || 'Gagal update produk' }, { status: 500 })
   }
-  return NextResponse.json(product)
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

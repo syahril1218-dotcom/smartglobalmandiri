@@ -55,10 +55,14 @@ export async function POST(req: NextRequest) {
     const body = await req.json()
     const {
       name, description, shortDesc, price, originalPrice,
-      imageUrl, stock, categoryId, keywords, location,
-      seoTitle, seoDescription, seoH1, seoKeywordsList, seoKeywordsVisible, isFeatured, isActive,
+      imageUrl, images, stock, categoryId, keywords, location,
+      seoTitle, seoDescription, seoH1, seoH2, seoH3, seoKeywords, seoKeywordsList, seoKeywordsVisible,
+      iklanHooked, floatingWaText, shareWaText,
+      isFeatured, isPremium, isActive,
       tipe, brand, spesifikasi, whatsappClosing, videoUrl,
-      siteId, priceMin, priceMax,
+      priceLabel, priceMin, priceMax,
+      cpNama, cpWhatsapp, cpEmail, cpToko, cpEcommerce, cpSosmed, cpLokasi, cpCatatan, gambarTambahan,
+      siteId,
     } = body
 
     // Robust validation - handle empty strings, null, undefined
@@ -73,7 +77,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Kategori wajib dipilih' }, { status: 400 })
     }
     if (isNaN(priceNum) || priceNum < 0) {
-      return NextResponse.json({ error: 'Harga wajib diisi (harus angka positif). 0 = Call/-', }, { status: 400 })
+      return NextResponse.json({ error: 'Harga wajib diisi (harus angka positif). 0 = Call/-' }, { status: 400 })
+    }
+
+    // Keywords length cap (Req 5): max 5000 char per keyword field.
+    const KW_MAX = 5000
+    for (const [f, v] of [['keywords', keywords], ['seoKeywords', seoKeywords], ['seoKeywordsList', seoKeywordsList]] as const) {
+      if (typeof v === 'string' && v.length > KW_MAX) {
+        return NextResponse.json({ error: `Field ${f} melebihi ${KW_MAX} char (${v.length}). Potong dahulu.` }, { status: 400 })
+      }
     }
 
     const slug = (body.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) +
@@ -84,21 +96,32 @@ export async function POST(req: NextRequest) {
         name: trimmedName, slug, description, shortDesc,
         price: priceNum,
         originalPrice: originalPrice ? Number(originalPrice) : null,
-        imageUrl, stock: stock ? Number(stock) : 0,
+        imageUrl, images: images || null,
+        stock: stock ? Number(stock) : 0,
         categoryId: categoryIdNum,
-        keywords, location,
-        seoTitle, seoDescription, seoH1: seoH1 || null,
+        keywords: keywords || null, location: location || null,
+        seoTitle: seoTitle || null, seoDescription: seoDescription || null,
+        seoH1: seoH1 || null, seoH2: seoH2 || null, seoH3: seoH3 || null,
+        seoKeywords: seoKeywords || null,
         seoKeywordsList: seoKeywordsList || null,
         seoKeywordsVisible: !!seoKeywordsVisible,
-        tipe: tipe || null,
-        brand: brand || null,
+        iklanHooked: iklanHooked || null,
+        floatingWaText: floatingWaText || null,
+        shareWaText: shareWaText || null,
+        tipe: tipe || null, brand: brand || null,
         spesifikasi: spesifikasi || null,
         whatsappClosing: whatsappClosing || null,
         videoUrl: videoUrl || null,
-        siteId: siteId || null,                       // sub-site: cariruang | otohub | ruangiklan | null (SGM utama)
-        priceMin: priceMin ? Number(priceMin) : null, // tipe RANGE: min
-        priceMax: priceMax ? Number(priceMax) : null, // tipe RANGE: max
-        isFeatured: !!isFeatured,
+        priceLabel: priceLabel || null,
+        priceMin: priceMin ? Number(priceMin) : null,
+        priceMax: priceMax ? Number(priceMax) : null,
+        cpNama: cpNama || null, cpWhatsapp: cpWhatsapp || null,
+        cpEmail: cpEmail || null, cpToko: cpToko || null,
+        cpEcommerce: cpEcommerce || null, cpSosmed: cpSosmed || null,
+        cpLokasi: cpLokasi || null, cpCatatan: cpCatatan || null,
+        gambarTambahan: gambarTambahan || null,
+        siteId: siteId || null,                       // sub-site slug scope tag (cariruang | otohub | ruangiklan | null=SGM utama)
+        isFeatured: !!isFeatured, isPremium: !!isPremium,
         isActive: isActive !== false,
       },
       include: { category: true },

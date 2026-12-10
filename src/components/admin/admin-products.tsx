@@ -1188,7 +1188,7 @@ export function ProductForm({ product, categories, onClose, onSave }: {
             </div>
             <div>
               <Label className="text-xs">Keywords (SEO)</Label>
-              <Input value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} className="mt-1" />
+              <Input value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} maxLength={5000} className="mt-1" />
             </div>
             <div>
               <Label className="text-xs">SEO Title</Label>
@@ -1237,7 +1237,7 @@ export function ProductForm({ product, categories, onClose, onSave }: {
                   ⚡ Generate Keywords
                 </button>
               </div>
-              <Textarea value={form.seoKeywordsList} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={4} placeholder="Klik 'Generate Keywords' untuk auto-generate ratusan keyword SEO dari atribut produk. Pisahkan dengan koma. Bisa edit manual." className="mt-1 text-xs font-mono" />
+              <Textarea value={form.seoKeywordsList} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={4} maxLength={5000} placeholder="Klik 'Generate Keywords' untuk auto-generate ratusan keyword SEO dari atribut produk. Pisahkan dengan koma. Bisa edit manual. (max 5000 char)" className="mt-1 text-xs font-mono" />
               {form.seoKeywordsList && (
                 <p className="text-[10px] text-gray-500 mt-1">{form.seoKeywordsList.split(',').filter(Boolean).length} keyword terisi</p>
               )}

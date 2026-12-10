@@ -13,7 +13,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { toast } from 'sonner'
 import {
-  Globe, Plus, Search, Trash2, MessageCircle, Loader2, ExternalLink,
+  Globe, Plus, Search, Trash2, Pencil, MessageCircle, Loader2, ExternalLink,
   Tag, Sparkles, KeyRound, DollarSign,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { allSubSites, waMeLink, type SubSiteTheme } from '@/lib/sub-sites'
 import { waSiteText, ADMIN_WA } from '@/lib/wa-message'
 import { formatIDR } from '@/lib/format'
+import { EditFormModal } from './admin-ruang-iklan'
 
 interface Product {
   id: string
@@ -75,22 +76,12 @@ export function AdminMultiSite() {
   const [loading, setLoading] = useState(false)
   const [q, setQ] = useState('')
 
-  const [cats, setCats] = useState<Category[]>([])
-  const [showAdd, setShowAdd] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [seoAiPersist, setSeoAiPersist] = useState(true)
 
-  // Form fields
-  const [fName, setFName] = useState('')
-  const [fCat, setFCat] = useState('')
-  const [fPriceType, setFPriceType] = useState<PriceType>('tetap')
-  const [fPrice, setFPrice] = useState('')
-  const [fMin, setFMin] = useState('')
-  const [fMax, setFMax] = useState('')
-  const [fCpWa, setFCpWa] = useState('')
-  const [fCpNama, setFCpNama] = useState('')
-  const [fDesc, setFDesc] = useState('')
-  const [fLoc, setFLoc] = useState('')
+  // Form modal — EditFormModal (unified 5-section: Data Produk/SEO+AI/Marketplace/Premium/Status).
+  // Req 3: CariRuang & OtoHub pakai form SAMA dengan Ruang Iklan, tanpa beda.
+  const [editing, setEditing] = useState<any>(null)  // null = tambah baru; object = edit produk existing
+  const [showForm, setShowForm] = useState(false)
 
   const fetchProducts = useCallback(async (slug: string) => {
     setLoading(true)
@@ -111,77 +102,20 @@ export function AdminMultiSite() {
     }
   }, [])
 
-  const fetchCats = useCallback(async () => {
-    try {
-      const res = await fetch('/api/categories')
-      if (res.ok) {
-        const data = await res.json()
-        const list = data.categories || data || []
-        setCats(Array.isArray(list) ? list : [])
-      }
-    } catch {}
-  }, [])
-
   useEffect(() => {
     fetchProducts(selected)
   }, [selected, fetchProducts])
-
-  useEffect(() => {
-    fetchCats()
-  }, [fetchCats])
 
   const filtered = q.trim()
     ? products.filter((p) => `${p.name} ${p.cpNama ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
     : products
 
-  const resetForm = () => {
-    setFName(''); setFCat(''); setFPriceType('tetap'); setFPrice(''); setFMin(''); setFMax('')
-    setFCpWa(''); setFCpNama(''); setFDesc(''); setFLoc('')
-  }
-
-  const handleAdd = async () => {
-    if (!fName.trim()) { toast.error('Nama produk wajib diisi'); return }
-    if (!fCat) { toast.error('Kategori wajib dipilih'); return }
-    if (fPriceType === 'tetap' && (!fPrice || Number(fPrice) < 0)) { toast.error('Harga wajib diisi (angka ≥ 0)'); return }
-    if (fPriceType === 'range' && (!fMin || !fMax)) { toast.error('Range harga: min & max wajib diisi'); return }
-
-    const body: Record<string, unknown> = {
-      name: fName.trim(),
-      siteId: selected,
-      categoryId: Number(fCat),
-      description: fDesc.trim() || null,
-      shortDesc: fDesc.trim().slice(0, 160) || null,
-      location: fLoc.trim() || null,
-      cpWhatsapp: fCpWa.trim() || null,
-      cpNama: fCpNama.trim() || null,
-      isActive: true,
-    }
-    if (fPriceType === 'tetap') { body.price = Number(fPrice); body.priceLabel = null }
-    else if (fPriceType === 'range') { body.price = 0; body.priceMin = Number(fMin); body.priceMax = Number(fMax); body.priceLabel = null }
-    else { body.price = 0; body.priceLabel = 'CALL' }
-
-    setSaving(true)
-    try {
-      const res = await fetch('/api/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      if (res.ok) {
-        toast.success(`Produk ditambahkan ke ${site.name}`)
-        resetForm()
-        setShowAdd(false)
-        fetchProducts(selected)
-      } else {
-        const d = await res.json().catch(() => ({}))
-        toast.error(d.error || 'Gagal menambah produk')
-      }
-    } catch {
-      toast.error('Gagal menambah produk')
-    } finally {
-      setSaving(false)
-    }
-  }
+  // Buka EditFormModal untuk tambah produk baru ke site terpilih.
+  const openAdd = () => { setEditing(null); setShowForm(true) }
+  // Buka EditFormModal untuk edit produk existing.
+  const openEdit = (p: Product) => { setEditing(p); setShowForm(true) }
+  // Callback setelah save di EditFormModal — tutup modal + refresh tabel produk.
+  const onFormSave = () => { setShowForm(false); setEditing(null); fetchProducts(selected) }
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`Hapus produk "${name}"?`)) return
@@ -294,57 +228,11 @@ export function AdminMultiSite() {
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari…" className="w-full pl-8 pr-2 py-1.5 text-xs rounded-lg border border-gray-300 focus:outline-none focus:ring-1 focus:ring-gray-900" />
               </div>
-              <Button size="sm" onClick={() => setShowAdd((v) => !v)}><Plus className="h-3.5 w-3.5" /> Tambah</Button>
+              <Button size="sm" onClick={openAdd}><Plus className="h-3.5 w-3.5" /> Tambah Produk</Button>
             </div>
           </div>
 
-          {/* Add form */}
-          {showAdd && (
-            <div className="mb-4 border border-gray-200 rounded-lg p-3 bg-gray-50 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <Label className="text-xs">Nama produk *</Label>
-                  <Input value={fName} onChange={(e) => setFName(e.target.value)} placeholder="Rumah Minimalis 2 Lantai" className="text-sm" />
-                </div>
-                <div>
-                  <Label className="text-xs">Kategori *</Label>
-                  <Select value={fCat} onValueChange={setFCat}>
-                    <SelectTrigger className="text-sm"><SelectValue placeholder="Pilih kategori" /></SelectTrigger>
-                    <SelectContent>{cats.map((c) => (<SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>))}</SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <Label className="text-xs">Tipe harga</Label>
-                  <Select value={fPriceType} onValueChange={(v) => setFPriceType(v as PriceType)}>
-                    <SelectTrigger className="text-sm"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="tetap">Tetap</SelectItem>
-                      <SelectItem value="range">Range (min–max)</SelectItem>
-                      <SelectItem value="call">Call</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {fPriceType === 'tetap' && (
-                  <div><Label className="text-xs">Harga (Rp) *</Label><Input value={fPrice} onChange={(e) => setFPrice(e.target.value)} type="number" placeholder="750000000" className="text-sm" /></div>
-                )}
-                {fPriceType === 'range' && (
-                  <><div><Label className="text-xs">Min (Rp) *</Label><Input value={fMin} onChange={(e) => setFMin(e.target.value)} type="number" placeholder="500000000" className="text-sm" /></div><div><Label className="text-xs">Max (Rp) *</Label><Input value={fMax} onChange={(e) => setFMax(e.target.value)} type="number" placeholder="900000000" className="text-sm" /></div></>
-                )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div><Label className="text-xs">CP Nama</Label><Input value={fCpNama} onChange={(e) => setFCpNama(e.target.value)} placeholder="Budi" className="text-sm" /></div>
-                <div><Label className="text-xs">CP WhatsApp</Label><Input value={fCpWa} onChange={(e) => setFCpWa(e.target.value)} placeholder="62812xxxx" className="text-sm" /></div>
-              </div>
-              <div><Label className="text-xs">Deskripsi</Label><Textarea value={fDesc} onChange={(e) => setFDesc(e.target.value)} rows={2} placeholder="Deskripsi singkat produk…" className="text-sm" /></div>
-              <div><Label className="text-xs">Lokasi</Label><Input value={fLoc} onChange={(e) => setFLoc(e.target.value)} placeholder="Jakarta Selatan" className="text-sm" /></div>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={handleAdd} disabled={saving}>{saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Simpan ke {site.name}</Button>
-                <Button size="sm" variant="outline" onClick={() => setShowAdd(false)}>Batal</Button>
-              </div>
-            </div>
-          )}
+          {/* Form sekarang pakai EditFormModal (modal, render di bawah) — Req 3: unified 5-section sama dgn Ruang Iklan. */}
 
           {/* Table */}
           {loading ? (
@@ -368,6 +256,7 @@ export function AdminMultiSite() {
                       <td className="py-2 pr-3">{p.isActive ? <Badge variant="secondary" className="text-[10px]">Aktif</Badge> : <Badge variant="outline" className="text-[10px]">Draft</Badge>}</td>
                       <td className="py-2">
                         <div className="flex items-center gap-1">
+                          <button onClick={() => openEdit(p)} className="p-1.5 hover:bg-blue-50 rounded text-blue-500" title="Edit produk (5-section form)"><Pencil className="h-3.5 w-3.5" /></button>
                           <a href={`https://smartglobalmandiri.com/${selected}/${p.slug}`} target="_blank" rel="noopener noreferrer" className="p-1.5 hover:bg-gray-100 rounded text-gray-500"><ExternalLink className="h-3.5 w-3.5" /></a>
                           <button onClick={() => handleDelete(p.id, p.name)} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 className="h-3.5 w-3.5" /></button>
                         </div>
@@ -384,6 +273,19 @@ export function AdminMultiSite() {
       <p className="text-[11px] text-gray-400 flex items-center gap-1.5">
         <Globe className="h-3.5 w-3.5" /> Site branding dibaca dari DB Site table (dinamis) → fallback registry <code className="text-gray-600">sub-sites.ts</code>. Tambah site baru on-the-fly = batch 3.
       </p>
+
+      {/* EditFormModal — unified 5-section form (Data Produk/SEO+AI/Marketplace/Premium/Status).
+          Req 3: CariRuang & OtoHub pakai form SAMA dengan Ruang Iklan, tanpa beda.
+          siteSlug=selected → kategori filter per-site + tombol CRUD input/delete (Req 1+2). */}
+      {showForm && (
+        <EditFormModal
+          kind="sgm"
+          siteSlug={selected}
+          sgmProduct={editing}
+          onClose={() => { setShowForm(false); setEditing(null) }}
+          onSave={onFormSave}
+        />
+      )}
     </div>
   )
 }

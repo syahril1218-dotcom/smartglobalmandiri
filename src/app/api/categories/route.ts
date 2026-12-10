@@ -4,9 +4,15 @@ import { getSession } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // siteId: 'main'|null/empty = global/SGM, 'cariruang'|'otohub' = per-site, 'all' = semua (no filter)
+  const siteId = req.nextUrl.searchParams.get('siteId')
+  const where: any = { isActive: true }
+  if (siteId && siteId !== 'all') {
+    where.siteId = siteId === 'main' ? null : siteId
+  }
   const categories = await db.category.findMany({
-    where: { isActive: true },
+    where,
     orderBy: { order: 'asc' },
     include: {
       _count: { select: { products: { where: { isActive: true } } } },
@@ -20,7 +26,7 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json()
-  const { name, description, icon } = body
+  const { name, description, icon, siteId } = body  // siteId: 'cariruang'|'otohub'|null=global/SGM
   if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 })
 
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -28,7 +34,7 @@ export async function POST(req: NextRequest) {
   const id = (max._max.id || 0) + 1
 
   const category = await db.category.create({
-    data: { id, name, slug, description, icon, order: id },
+    data: { id, name, slug, description, icon, order: id, siteId: siteId || null },
   })
   return NextResponse.json(category)
 }

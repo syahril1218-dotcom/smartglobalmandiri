@@ -17,6 +17,7 @@ model Category {
   description String?
   isActive    Boolean  @default(true)
   order       Int      @default(0)
+  siteId      String?  // sub-site slug scope ('cariruang' | 'otohub' | null=global/SGM). Filter kategori per-site di form + API.
   products    Product[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -82,8 +83,11 @@ model Product {
   categoryId     Int
   category       Category @relation(fields: [categoryId], references: [id])
   // === Sub-site (CariRuang / OtoHub / Ruang Iklan) — aditif, nullable. null = produk SGM/utama. Spec Bab 7.1. ===
+  // Plain string scope tag (slug: 'cariruang' | 'otohub' | 'ruangiklan' | null). NO FK relation —
+  // branding di-resolve terpisah via sub-sites.ts registry + db.site.findUnique({where:{slug}}).
+  // Fix: sebelumnya @relation(fields:[siteId],references:[id]) → FK violation karena form kirim slug,
+  // Site.id adalah cuid. Plain string = simpan slug langsung, GET filter by slug jalan, no migration data.
   siteId         String?
-  site           Site?    @relation(fields: [siteId], references: [id])
   // === Tipe harga RANGE: priceMin/priceMax (null = bukan range). priceLabel non-null = CALL. price = TETAP. Spec A-C. ===
   priceMin       Int?
   priceMax       Int?
@@ -519,5 +523,4 @@ model Site {
   isActive      Boolean   @default(true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
-  products      Product[]
 }

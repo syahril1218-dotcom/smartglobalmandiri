@@ -72,7 +72,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json()
-    const { name, category, keyFeatures, price, tipe, brand } = body
+    const { name, category, keyFeatures, price, tipe, brand, siteName, siteSlug } = body
+    // Site-aware branding (Req 5): CariRuang/OtoHub pakai nama site-nya, bukan hardcoded SGM.
+    const brandName = siteName || (siteSlug ? siteSlug.charAt(0).toUpperCase() + siteSlug.slice(1) : 'PT. Smart Global Mandiri (SGM)')
 
     if (!name || !name.trim()) {
       return NextResponse.json({ error: 'Nama produk wajib diisi' }, { status: 400 })
@@ -106,7 +108,7 @@ export async function POST(req: NextRequest) {
     // Pick random locations for natural SEO keywords
     const seoLocations = pickRandomLocations(6)
 
-    const systemPrompt = `Anda copywriter + SEO specialist sekaligus produk ahli untuk PT. Smart Global Mandiri (SGM) Indonesia.
+    const systemPrompt = `Anda copywriter + SEO specialist sekaligus produk ahli untuk ${brandName} Indonesia.
 Tulis seperti bicara ke kakak/teman — ramah, humanis, TIDAK kaku/robotik. Boleh kreatif: tambah ide,
 kata-kata menarik, emoji secukupnya (jangan berlebihan). Sesuaikan nada & closing dgn JENIS produk
 (jasa vs produk fisik vs harga Call).
@@ -249,7 +251,7 @@ KENAPA BELANJA DI SGM?
 
 💬 Jangan sampai kehabisan! Chat WhatsApp sekarang dan dapatkan penawaran terbaik!`,
         keywords: keywordsWithLocation,
-        seoTitle: `${name} - Harga Terbaik ${inferredBrand} | SGM`,
+        seoTitle: `${name} - Harga Terbaik ${inferredBrand} | ${brandName}`,
         seoDescription: `${name} ${inferredBrand} - kualitas premium, harga terbaik. Pesan sekarang dengan chat WhatsApp ${WHATSAPP_NUMBER}. Kirim ${fallbackLocations[0]}, ${fallbackLocations[1]}, se-Indonesia!`,
         tipe: inferredTipe,
         brand: inferredBrand,

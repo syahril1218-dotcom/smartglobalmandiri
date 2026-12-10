@@ -704,7 +704,7 @@ export function SgmProductPicker({ onClose, onSelect }: { onClose: () => void; o
   )
 }
 
-export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categories, onClose, onSave }: { item?: IklanItem | null; kind?: 'iklan' | 'sgm'; sgmProduct?: any; prefillFromSgm?: any; categories?: any[]; onClose: () => void; onSave: () => void }) {
+export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categories, siteSlug, onClose, onSave }: { item?: IklanItem | null; kind?: 'iklan' | 'sgm'; sgmProduct?: any; prefillFromSgm?: any; categories?: any[]; siteSlug?: string; onClose: () => void; onSave: () => void }) {
   const [tab, setTab] = useState<'data' | 'seo' | 'marketplace' | 'premium' | 'status'>('data')
   const [saving, setSaving] = useState(false)
   const [showImageEditor, setShowImageEditor] = useState(false)
@@ -762,6 +762,35 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
   )
 
   const set = (key: string, value: any) => setForm((prev: any) => ({ ...prev, [key]: value }))
+
+  // Site-scoped categories (CariRuang/OtoHub) — fetch filter by siteSlug + CRUD input/delete.
+  // Kalau siteSlug tidak set (SGM utama), pakai categories prop dari parent.
+  const [localCats, setLocalCats] = useState<any[]>([])
+  const [newCat, setNewCat] = useState('')
+  const [catBusy, setCatBusy] = useState(false)
+  const cats = siteSlug ? localCats : (categories || [])
+  useEffect(() => {
+    if (!siteSlug) return
+    fetch(`/api/categories?siteId=${siteSlug}`).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
+  }, [siteSlug])
+  const addCatLocal = async () => {
+    if (!newCat.trim()) return
+    setCatBusy(true)
+    try {
+      const res = await fetch('/api/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newCat.trim(), siteId: siteSlug }) })
+      if (!res.ok) { const e = await res.json(); alert('❌ ' + (e.error || 'Gagal tambah kategori')); return }
+      setNewCat('')
+      const r = await fetch(`/api/categories?siteId=${siteSlug}`); const d = await r.json(); setLocalCats(d.categories || [])
+    } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
+  }
+  const delCatLocal = async (id: number, name: string) => {
+    if (!confirm(`Hapus kategori "${name}"?`)) return
+    setCatBusy(true)
+    try {
+      await fetch(`/api/categories/${id}`, { method: 'DELETE' })
+      const r = await fetch(`/api/categories?siteId=${siteSlug}`); const d = await r.json(); setLocalCats(d.categories || [])
+    } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
+  }
 
   // AI generate untuk field SEO
   const handleAIGenerate = async (field: string) => {
@@ -852,14 +881,21 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
         const payload = {
           name: form.namaProduk, price: form.harga, originalPrice: form.hargaCoret, stock: form.stok,
           description: form.deskripsi, imageUrl: form.gambarUrl,
+          siteId: siteSlug || undefined,  // preserve sub-site slug (cariruang/otohub) saat edit
+          keywords: form.seoKeywords, location: form.cpLokasi,
+          tipe: form.tipe, brand: form.brand, spesifikasi: form.spesifikasi,
+          priceLabel: form.priceLabel, priceMin: form.priceMin, priceMax: form.priceMax,
           seoTitle: form.seoJudul, seoDescription: form.seoDeskripsi, seoKeywords: form.seoKeywords,
           seoH1: form.seoH1, seoH2: form.seoH2, seoH3: form.seoH3,
           seoKeywordsList: form.seoKeywordsList, seoKeywordsVisible: form.seoKeywordsVisible,
           iklanHooked: form.iklanHooked, floatingWaText: form.floatingWaText,
           whatsappClosing: form.closingIklan, shareWaText: form.shareWaText,
+          cpNama: form.cpNama, cpWhatsapp: form.cpWhatsapp, cpEmail: form.cpEmail,
+          cpToko: form.cpToko, cpEcommerce: form.cpEcommerce, cpSosmed: form.cpSosmed,
+          cpLokasi: form.cpLokasi, cpCatatan: form.cpCatatan,
           isFeatured: form.isFeatured, isPremium: form.isPremium,
           isActive: form.status !== 'pending' && form.status !== 'rejected' && form.status !== 'expired',
-          videoUrl: form.videoUrl, images: form.gambarTambahan,
+          videoUrl: form.videoUrl, images: form.gambarTambahan, gambarTambahan: form.gambarTambahan,
         }
         const res = await fetch(`/api/products/${sgmProduct.id}`, {
           method: 'PATCH',
@@ -875,15 +911,22 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
         if (!form.categoryId) { alert('❌ Kategori wajib dipilih (tab Data Produk)'); setSaving(false); return }
         const payloadNew = {
           name: form.namaProduk, categoryId: Number(form.categoryId),
+          siteId: siteSlug || undefined,  // sub-site slug (cariruang/otohub) — undefined = SGM utama
           price: form.harga, originalPrice: form.hargaCoret, stock: form.stok,
           description: form.deskripsi, imageUrl: form.gambarUrl,
+          keywords: form.seoKeywords, location: form.cpLokasi,
+          tipe: form.tipe, brand: form.brand, spesifikasi: form.spesifikasi,
+          priceLabel: form.priceLabel, priceMin: form.priceMin, priceMax: form.priceMax,
           seoTitle: form.seoJudul, seoDescription: form.seoDeskripsi, seoKeywords: form.seoKeywords,
           seoH1: form.seoH1, seoH2: form.seoH2, seoH3: form.seoH3,
           seoKeywordsList: form.seoKeywordsList, seoKeywordsVisible: form.seoKeywordsVisible,
           iklanHooked: form.iklanHooked, floatingWaText: form.floatingWaText,
           whatsappClosing: form.closingIklan, shareWaText: form.shareWaText,
+          cpNama: form.cpNama, cpWhatsapp: form.cpWhatsapp, cpEmail: form.cpEmail,
+          cpToko: form.cpToko, cpEcommerce: form.cpEcommerce, cpSosmed: form.cpSosmed,
+          cpLokasi: form.cpLokasi, cpCatatan: form.cpCatatan,
           isFeatured: form.isFeatured, isPremium: form.isPremium, isActive: true,
-          videoUrl: form.videoUrl, images: form.gambarTambahan,
+          videoUrl: form.videoUrl, images: form.gambarTambahan, gambarTambahan: form.gambarTambahan,
         }
         const resNew = await fetch('/api/products', {
           method: 'POST',
@@ -955,13 +998,30 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldInput label="Nama Produk" value={form.namaProduk} onChange={(v) => set('namaProduk', v)} />
-                {kind === 'sgm' && !sgmProduct ? (
+                {kind === 'sgm' ? (
                   <div>
-                    <label className="text-xs font-bold text-gray-700">Kategori SGM (wajib)</label>
+                    <label className="text-xs font-bold text-gray-700">Kategori {siteSlug ? siteSlug : 'SGM'} (wajib)</label>
                     <select value={form.categoryId} onChange={(e) => set('categoryId', e.target.value)} className="mt-1 w-full px-2 py-1.5 rounded border border-gray-300 text-sm">
                       <option value="">— Pilih kategori —</option>
-                      {(categories || []).map((c: any) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+                      {cats.map((c: any) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
                     </select>
+                    {/* CRUD kategori (CariRuang/OtoHub — siteSlug set). Req 1+2: tombol input/delete. */}
+                    {siteSlug && (
+                      <div className="mt-1.5 flex items-center gap-1">
+                        <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="+ Kategori baru (mis. Rumah / Toyota)" className="flex-1 px-2 py-1 text-xs rounded border border-gray-300" />
+                        <button type="button" onClick={addCatLocal} disabled={catBusy || !newCat.trim()} className="text-[10px] bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded disabled:opacity-50 whitespace-nowrap">+ Tambah</button>
+                      </div>
+                    )}
+                    {siteSlug && cats.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {cats.map((c: any) => (
+                          <span key={c.id} className="inline-flex items-center gap-0.5 text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded">
+                            {c.name}
+                            <button type="button" onClick={() => delCatLocal(c.id, c.name)} className="text-red-500 hover:text-red-700 font-bold">×</button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <FieldSelect label="Kategori" value={form.kategori} onChange={(v) => set('kategori', v)} options={KATEGORI} />
@@ -1083,7 +1143,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                     } catch (e: any) { alert('❌ ' + e.message) }
                   }} className="text-xs bg-purple-600 hover:bg-purple-700 text-white px-2 py-1 rounded font-semibold">⚡ Generate Keywords</button>
                 </div>
-                <Textarea value={form.seoKeywordsList || ''} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={4} placeholder="Klik Generate Keywords untuk auto-generate ratusan keyword SEO. Pisahkan koma. Bisa edit manual." className="mt-1 text-xs font-mono" />
+                <Textarea value={form.seoKeywordsList || ''} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={4} maxLength={5000} placeholder="Klik Generate Keywords untuk auto-generate ratusan keyword SEO. Pisahkan koma. Bisa edit manual. (max 5000 char)" className="mt-1 text-xs font-mono" />
                 {form.seoKeywordsList && <p className="text-[10px] text-gray-500 mt-1">{form.seoKeywordsList.split(',').filter(Boolean).length} keyword terisi</p>}
                 <label className="flex items-center gap-2 text-xs mt-2">
                   <Switch checked={form.seoKeywordsVisible || false} onCheckedChange={(v) => setForm({ ...form, seoKeywordsVisible: v })} />
