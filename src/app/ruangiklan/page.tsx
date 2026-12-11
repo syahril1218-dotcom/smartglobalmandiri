@@ -18,15 +18,15 @@ export const metadata: Metadata = {
     description: 'Marketplace Ruang Iklan: Telepon, Nursecall, Reparasi, Rumah, Fashion, Kecantikan, Lain-lain.',
     type: 'website',
     url: `${SITE_URL}/ruangiklan`,
-    siteName: 'SGM Store',
+    siteName: 'Ruang Iklan',
     locale: 'id_ID',
-    images: [{ url: `${SITE_URL}/og/ruang-iklan.png?v=2`, width: 1200, height: 630, alt: 'Ruang Iklan SGM Store — Marketplace Produk' }],
+    images: [{ url: `${SITE_URL}/og/ruangiklan.png?v=3`, width: 1200, height: 630, alt: 'Ruang Iklan — Marketplace Pasang Iklan SGM Store' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Ruang Iklan SGM Store — Marketplace Produk',
     description: 'Marketplace Ruang Iklan: Telepon, Nursecall, Reparasi, Rumah, Fashion, Kecantikan, Lain-lain.',
-    images: [`${SITE_URL}/og/ruang-iklan.png?v=2`],
+    images: [`${SITE_URL}/og/ruangiklan.png?v=3`],
   },
 }
 
@@ -41,7 +41,7 @@ export default async function RuangIklanPage() {
     name: 'Ruang Iklan SGM Store — Marketplace Produk',
     url: `${SITE_URL}/ruangiklan`,
     description: 'Marketplace Ruang Iklan SGM Store. Temukan produk dari berbagai kategori: Telepon, Nursecall, Reparasi, Rumah, Fashion, Kecantikan, Lain-lain.',
-    isPartOf: { '@type': 'WebSite', name: 'SGM Store', url: SITE_URL },
+    isPartOf: { '@type': 'WebSite', name: 'Ruang Iklan', url: `${SITE_URL}/ruangiklan` },
     breadcrumb: {
       '@type': 'BreadcrumbList',
       itemListElement: [
@@ -51,9 +51,36 @@ export default async function RuangIklanPage() {
     },
   }
 
+  // JSON-LD: Organization per-site (Ruang Iklan) — supaya Google menampilkan nama +
+  // logo "Ruang Iklan" (bukan SGM) untuk halaman /ruangiklan + produk di dalamnya.
+  // Pola sama dengan CariRuang/OtoHub (siteLandingJsonLd). parentOrganization tetap SGM.
+  const orgJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'Ruang Iklan',
+    alternateName: 'Ruang Iklan SGM',
+    url: `${SITE_URL}/ruangiklan`,
+    logo: `${SITE_URL}/og/ruangiklan.png`,
+    image: `${SITE_URL}/og/ruangiklan.png`,
+    description: 'Marketplace Ruang Iklan SGM Store — pasang iklan produk gratis, terhubung Shopee, Tokopedia, TikTok Shop.',
+    parentOrganization: { '@type': 'Organization', name: 'PT. Smart Global Mandiri', url: SITE_URL },
+  }
+
+  // JSON-LD: WebSite per-site — site name "Ruang Iklan" di Google SERP (bukan SGM Store).
+  const websiteJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Ruang Iklan | Smart Global Mandiri',
+    alternateName: 'Ruang Iklan SGM',
+    url: `${SITE_URL}/ruangiklan`,
+    publisher: { '@type': 'Organization', name: 'Ruang Iklan', url: `${SITE_URL}/ruangiklan` },
+  }
+
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
       <RuangIklanClient items={items} />
     </>
   )

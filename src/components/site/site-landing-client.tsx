@@ -106,9 +106,7 @@ export function SiteLandingClient({
           <div className="flex items-center gap-2">
             <a href="/" className="hidden sm:inline-flex text-xs text-gray-600 hover:text-gray-900 px-3 py-2">Beranda</a>
             <a
-              href={waMeLink(ADMIN_WA, heroWaText)}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={`${site.path}/pasang-iklan`}
               className="inline-flex items-center gap-1.5 text-white text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 rounded-full hover:scale-105 transition-transform shadow"
               style={{ backgroundImage: `linear-gradient(135deg, ${site.gradient[0]}, ${site.gradient[1]})` }}
             >
@@ -311,16 +309,14 @@ export function SiteLandingClient({
         <div className="max-w-4xl mx-auto px-4 text-center text-white">
           <h2 className="text-xl sm:text-2xl font-black mb-2">Mau produk Anda tampil di {site.name}?</h2>
           <p className="text-white/85 mb-5 text-sm sm:text-base">
-            Hubungi admin SGM untuk pasang produk di {site.name}. Marketplace {site.category} — SEO optimal, WA langsung ke penjual.
+            Pasang iklan produk Anda sendiri secara GRATIS — isi form online 5 menit, admin akan approve. Marketplace {site.category} — SEO optimal, WA langsung ke penjual.
           </p>
           <a
-            href={waMeLink(ADMIN_WA, heroWaText)}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={`${site.path}/pasang-iklan`}
             className="inline-flex items-center gap-2 bg-white font-bold px-6 py-3 rounded-full hover:scale-105 transition-transform shadow-xl text-sm sm:text-base"
             style={{ color: site.gradient[0] }}
           >
-            <Megaphone className="h-5 w-5" /> Pasang Produk di {site.name} <ArrowRight className="h-4 w-4" />
+            <Megaphone className="h-5 w-5" /> Pasang Iklan GRATIS <ArrowRight className="h-4 w-4" />
           </a>
         </div>
       </section>
