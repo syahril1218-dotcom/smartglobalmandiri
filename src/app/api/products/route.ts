@@ -80,8 +80,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Harga wajib diisi (harus angka positif). 0 = Call/-' }, { status: 400 })
     }
 
-    // Keywords length cap (Req 5): max 5000 char per keyword field.
-    const KW_MAX = 5000
+    // Keywords length cap (Batch 4): max 200000 char per keyword field.
+    // Naik dari 5000 → 200000 supaya generate 5000 keyword (≈110k char) bisa di-save tanpa error.
+    const KW_MAX = 200000
     for (const [f, v] of [['keywords', keywords], ['seoKeywords', seoKeywords], ['seoKeywordsList', seoKeywordsList]] as const) {
       if (typeof v === 'string' && v.length > KW_MAX) {
         return NextResponse.json({ error: `Field ${f} melebihi ${KW_MAX} char (${v.length}). Potong dahulu.` }, { status: 400 })

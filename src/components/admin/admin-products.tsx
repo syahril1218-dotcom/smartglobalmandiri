@@ -1222,7 +1222,7 @@ export function ProductForm({ product, categories, onClose, onSave }: {
                       const res = await fetch('/api/products/generate-keywords', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name: form.name, brand: form.brand, tipe: form.tipe, category: catName, location: form.location, judul: form.seoTitle }),
+                        body: JSON.stringify({ name: form.name, brand: form.brand, tipe: form.tipe, category: catName, location: form.location, judul: form.seoTitle, deskripsi: form.description }),
                       })
                       const data = await res.json()
                       if (!res.ok) { alert('❌ ' + (data.error || 'Gagal generate')); return }
@@ -1237,7 +1237,7 @@ export function ProductForm({ product, categories, onClose, onSave }: {
                   ⚡ Generate Keywords
                 </button>
               </div>
-              <Textarea value={form.seoKeywordsList} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={4} maxLength={5000} placeholder="Klik 'Generate Keywords' untuk auto-generate ratusan keyword SEO dari atribut produk. Pisahkan dengan koma. Bisa edit manual. (max 5000 char)" className="mt-1 text-xs font-mono" />
+              <Textarea value={form.seoKeywordsList} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={5} maxLength={200000} placeholder="Klik 'Generate Keywords' untuk auto-generate 5000 keyword SEO (sesuai judul + isi produk + modifier termurah/terdekat/strategis/lokasi). Pisahkan koma. Bisa edit manual. Scroll untuk lihat semua." className="mt-1 text-xs font-mono" />
               {form.seoKeywordsList && (
                 <p className="text-[10px] text-gray-500 mt-1">{form.seoKeywordsList.split(',').filter(Boolean).length} keyword terisi</p>
               )}

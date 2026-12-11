@@ -1,12 +1,13 @@
 /**
- * SEO Keywords Engine — generate ribuan keyword unik per konten (target 1500).
+ * SEO Keywords Engine — generate ribuan keyword unik per konten (target 5000, Batch 4).
  *
  * Mendukung 5 segmen: Product, Article, DigitalCard, IklanProduk, ImageAsset.
  *
- * Strategi: kombinasi base phrase (dari atribut konten + judul) × modifier komersial
- * (harga/jual/murah/terbaik/...) × lokasi (jakarta/bekasi/...) × intent
- * (review/spesifikasi/...). Keyword PRIORITAS (berkenaan dgn produk + judul) ditaruh
- * di urutan paling depan. Hasil di-dedup + di-filter. Target 1500 keyword unik.
+ * Strategi: kombinasi base phrase (dari atribut konten + judul + isi/deskripsi) × modifier
+ * komersial (harga/jual/murah/terbaik/strategis/tercepat/solusi/terenak...) × lokasi
+ * (jakarta/bekasi/kecamatan/kota/provinsi...) × intent (review/spesifikasi/...). Keyword
+ * PRIORITAS (berkenaan dgn produk + judul + isi) ditaruh di urutan paling depan. Hasil
+ * di-dedup + di-filter. Target 5000 keyword unik (Batch 4 — naik dari 1500).
  *
  * Dipakai oleh:
  *  - scripts/backfill-seo-keywords-all.ts (backfill massal semua segmen)
@@ -22,6 +23,8 @@ export interface ProductKeywordAttrs {
   category?: string | null
   location?: string | null
   judul?: string | null
+  /** isi iklan / deskripsi produk (Batch 4) — kata penting diekstrak jadi base phrase */
+  deskripsi?: string | null
 }
 
 export interface ArticleKeywordAttrs {
@@ -43,6 +46,8 @@ export interface IklanKeywordAttrs {
   cpToko?: string | null
   cpLokasi?: string | null
   judul?: string | null
+  /** isi iklan / deskripsi (Batch 4) — kata penting diekstrak jadi base phrase */
+  deskripsi?: string | null
 }
 
 export interface ImageKeywordAttrs {
@@ -52,7 +57,7 @@ export interface ImageKeywordAttrs {
   refId?: string | null
 }
 
-/** Modifier komersial — intent beli/jual/harga (expanded ~40) */
+/** Modifier komersial — intent beli/jual/harga + strategis/tercepat/solusi/terenak (Batch 4, ~70) */
 const MODIFIERS = [
   'harga', 'jual', 'beli', 'murah', 'terbaik', 'terdekat', 'termurah',
   'terpercaya', 'terlengkap', 'berkualitas', 'original', 'resmi', 'garansi',
@@ -61,19 +66,31 @@ const MODIFIERS = [
   'cash', 'kredit', 'gratis ongkir', 'kirim', 'pusat', 'pabrik', 'produsen',
   'rekomendasi', 'terpopuler', 'terlaris', 'best seller', 'bergaransi',
   'spesial', 'eksklusif', 'premium', 'ekonomis', 'hemat', 'terjangkau',
+  'strategis', 'tercepat', 'solusi', 'terenak', 'terbaik 2026', 'terbaru',
+  'handal', 'profesional', 'resmi terdaftar', 'tempat', 'pusat resmi',
+  'grosir termurah', 'agen resmi', 'dealer resmi', 'distributor resmi',
+  'supplier resmi', 'vendor', 'layanan', 'jasa', 'sewa', 'rental', 'kontrakan',
+  'murah meriah', 'harga grosir', 'harga agen', 'bersaing', 'kompetitif',
+  'unggulan', 'pilihan', 'favorit', 'andalan', 'terkemuka', 'ternama',
+  'terkenal', 'terbaik di indonesia',
 ]
 
-/** Lokasi geografis — SEO lokal (expanded ~30) */
+/** Lokasi geografis — SEO lokal + kecamatan/kota/kabupaten/provinsi (Batch 4, ~55) */
 const LOCATIONS = [
   'jakarta', 'bekasi', 'tangerang', 'depok', 'bogor', 'bandung', 'surabaya',
   'semarang', 'medan', 'yogyakarta', 'indonesia', 'se-indonesia',
   'online', 'terdekat', 'jakarta timur', 'jakarta barat', 'jakarta selatan',
   'jakarta utara', 'jakarta pusat', 'banten', 'jabodetabek', 'karawang',
-  'cikarang', 'tangerang selatan', 'depok', 'bali', 'malang', 'solo',
-  'palembang', 'makassar', 'pekanbaru',
+  'cikarang', 'tangerang selatan', 'bali', 'malang', 'solo',
+  'palembang', 'makassar', 'pekanbaru', 'kecamatan', 'kota', 'kabupaten',
+  'provinsi', 'jawa barat', 'jawa tengah', 'jawa timur', 'dki jakarta',
+  'bekasi timur', 'bekasi barat', 'bekasi selatan', 'bekasi utara',
+  'cibitung', 'cibubur', 'cipayung', 'jawa', 'sumatera',
+  'kalimantan', 'sulawesi', 'bsd', 'serpong', 'bintaro',
+  'cimahi', 'tasikmalaya', 'cirebon', 'tegal', 'pekalongan',
 ]
 
-/** Intent informasi — long-tail SEO (expanded ~35) */
+/** Intent informasi — long-tail SEO (Batch 4, ~55) */
 const INTENTS = [
   'review', 'spesifikasi', 'spesifikasi lengkap', 'harga terbaru',
   'tempat beli', 'cara pakai', 'kelebihan', 'kekurangan', 'testimoni',
@@ -82,13 +99,17 @@ const INTENTS = [
   'vs', 'alternatif', 'perbandingan', 'terbaru 2026', 'second', 'bekas',
   'baru', 'original vs kw', 'cara kerja', 'tips memilih', 'panduan beli',
   'harga pasaran', 'kisaran harga', 'estimasi harga', 'keunggulan',
-  'spesifikasi teknis', 'dimensi', 'warna',
+  'spesifikasi teknis', 'dimensi', 'warna', 'tempat jual', 'alamat jual',
+  'cara pesan', 'cara order', 'cod', 'bayar di tempat', 'kirim rumah',
+  'gratis kirim', 'kirim se-indonesia', 'kirim luar kota', 'garansi resmi',
+  'servis', 'after sales', 'toko terpercaya', 'tempat terpercaya',
+  'harga kompetitif', 'harga bersaing', 'diskon besar', 'promo terbatas',
 ]
 
-/** Subset utama untuk kombinasi silang (kontrol volume + relevansi) */
-const TOP_MODIFIERS = ['jual', 'harga', 'beli', 'murah', 'terbaik', 'terdekat', 'resmi', 'original', 'grosir', 'garansi', 'promo', 'termurah']
-const TOP_LOCATIONS = ['jakarta', 'bekasi', 'tangerang', 'depok', 'bogor', 'bandung', 'surabaya', 'jabodetabek', 'online', 'terdekat', 'indonesia', 'se-indonesia']
-const TOP_INTENTS = ['review', 'spesifikasi', 'harga terbaru', 'tempat beli', 'testimoni', 'rekomendasi', 'kelebihan', 'kekurangan', 'ulasan', 'harga grosir', 'cara pakai', 'tips memilih', 'terbaru 2026', 'panduan beli', 'kisaran harga']
+/** Subset utama untuk kombinasi silang (Batch 4 — diperluas utk capai 5000 keyword) */
+const TOP_MODIFIERS = ['jual', 'harga', 'beli', 'murah', 'terbaik', 'terdekat', 'resmi', 'original', 'grosir', 'garansi', 'promo', 'termurah', 'strategis', 'tercepat', 'solusi', 'terenak', 'terpercaya', 'terlaris']
+const TOP_LOCATIONS = ['jakarta', 'bekasi', 'tangerang', 'depok', 'bogor', 'bandung', 'surabaya', 'jabodetabek', 'online', 'terdekat', 'indonesia', 'se-indonesia', 'kecamatan', 'kota', 'kabupaten', 'provinsi', 'jawa barat', 'banten']
+const TOP_INTENTS = ['review', 'spesifikasi', 'harga terbaru', 'tempat beli', 'testimoni', 'rekomendasi', 'kelebihan', 'kekurangan', 'ulasan', 'harga grosir', 'cara pakai', 'tips memilih', 'terbaru 2026', 'panduan beli', 'kisaran harga', 'cara pesan', 'garansi resmi', 'promo terbatas']
 
 function clean(s: string): string {
   return s.toLowerCase()
@@ -202,6 +223,15 @@ function combineBases(bases: string[], priorityCtx?: Parameters<typeof buildPrio
     TOP_INTENTS.forEach(i => TOP_LOCATIONS.forEach(l => kw.add(`${b} ${i} ${l}`)))
   })
 
+  // Kombinasi 4-faktor (Batch 4 — top subset utk capai 5000 keyword unik)
+  bases.forEach(b => {
+    TOP_MODIFIERS.slice(0, 8).forEach(m =>
+      TOP_LOCATIONS.slice(0, 8).forEach(l =>
+        TOP_INTENTS.slice(0, 6).forEach(i => kw.add(`${m} ${b} ${l} ${i}`))
+      )
+    )
+  })
+
   // Base itself + short phrase
   bases.forEach(b => kw.add(b))
 
@@ -217,7 +247,7 @@ function combineBases(bases: string[], priorityCtx?: Parameters<typeof buildPrio
   // Prioritas sudah di-depup saat dibuat; pastikan tetap di depan setelah filter global.
   const priorityFiltered = priority.filter(p => filtered.includes(p))
   const rest = filtered.filter(k => !priorityFiltered.includes(k))
-  return [...priorityFiltered, ...rest].slice(0, 1500)
+  return [...priorityFiltered, ...rest].slice(0, 5000)
 }
 
 /** Bangun base phrases produk-spesifik dari name/brand/tipe/category/judul */
@@ -253,6 +283,21 @@ function buildProductBases(p: ProductKeywordAttrs): string[] {
   if (short3 && short3 !== name && short3 !== short2) bases.add(short3)
   // Kata individual penting dari name + judul
   nameWords.filter(w => w.length > 2).slice(0, 4).forEach(w => bases.add(w))
+
+  // Kata penting dari isi iklan / deskripsi (Batch 4) — skip stopwords/modifier generik
+  const deskripsi = clean(p.deskripsi || '')
+  if (deskripsi) {
+    const STOP = new Set(['dan','yang','di','untuk','pada','dari','ke','atau','dengan','ini','itu','adalah','akan','juga','lebih','sangat','sebuah','produk','dll','dsb','harga','jual','beli','murah','terbaik','termurah','terdekat','original','resmi','garansi','promo','diskon','baru','terbaru','amp','kami','anda','saya'])
+    deskripsi.split(/\s+/)
+      .filter(w => w.length > 3 && !STOP.has(w) && !/^\d+$/.test(w))
+      .slice(0, 8)
+      .forEach(w => bases.add(w))
+    // Frasa 2-kata penting dari deskripsi (windowing)
+    const dWords = deskripsi.split(/\s+/).filter(w => w.length > 3 && !STOP.has(w) && !/^\d+$/.test(w))
+    for (let i = 0; i < Math.min(dWords.length - 1, 6); i++) {
+      bases.add(`${dWords[i]} ${dWords[i + 1]}`)
+    }
+  }
 
   return Array.from(bases).filter(Boolean)
 }
@@ -328,7 +373,7 @@ export function generateDigitalCardKeywords(c: DigitalCardKeywordAttrs): string[
   return combineBases(buildDigitalCardBases(c), { name: c.name, judul: c.tagline, toko: c.companyName })
 }
 
-/** Bangun base phrases iklan dari namaProduk/kategori/cpToko/cpLokasi/judul */
+/** Bangun base phrases iklan dari namaProduk/kategori/cpToko/cpLokasi/judul/deskripsi */
 function buildIklanBases(i: IklanKeywordAttrs): string[] {
   const bases = new Set<string>()
   const nama = clean(i.namaProduk)
@@ -355,6 +400,16 @@ function buildIklanBases(i: IklanKeywordAttrs): string[] {
   }
   // Kata individual penting dari nama
   namaWords.filter(w => w.length > 2).slice(0, 4).forEach(w => bases.add(w))
+  // Kata penting dari isi iklan / deskripsi (Batch 4)
+  const deskripsi = clean(i.deskripsi || '')
+  if (deskripsi) {
+    const STOP = new Set(['dan','yang','di','untuk','pada','dari','ke','atau','dengan','ini','itu','adalah','akan','juga','lebih','sangat','sebuah','produk','dll','dsb','harga','jual','beli','murah','terbaik','termurah','terdekat','original','resmi','garansi','promo','diskon','baru','terbaru','amp','kami','anda','saya'])
+    const dWords = deskripsi.split(/\s+/).filter(w => w.length > 3 && !STOP.has(w) && !/^\d+$/.test(w))
+    dWords.slice(0, 8).forEach(w => bases.add(w))
+    for (let idx = 0; idx < Math.min(dWords.length - 1, 6); idx++) {
+      bases.add(`${dWords[idx]} ${dWords[idx + 1]}`)
+    }
+  }
   return Array.from(bases).filter(Boolean)
 }
 

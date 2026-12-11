@@ -718,6 +718,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
     cpNama: 'SGM Store', cpWhatsapp: '', cpToko: 'Ruang Iklan',
     cpLokasi: p?.location || 'Bekasi', cpEmail: '', cpCatatan: '',
     namaProduk: p?.name || '', kategori: 'lainnya', harga: p?.price || 0, hargaCoret: p?.originalPrice || 0, stok: p?.stock || 0,
+    priceLabel: p?.priceLabel || null, priceMin: p?.priceMin || null, priceMax: p?.priceMax || null,
     deskripsi: p?.description || '', gambarUrl: p?.imageUrl || '', imageRotation: 0, imageAspect: '1:1',
     status: p?.isActive === false ? 'pending' : 'approved', isFeatured: p?.isFeatured || false, isPremium: p?.isPremium || false,
     paket: p?.isPremium ? 'premium' : p?.isFeatured ? 'featured' : 'gratis',
@@ -737,6 +738,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
     cpNama: '', cpWhatsapp: '', cpToko: 'Ruang Iklan',
     cpLokasi: p?.location || '', cpEmail: '', cpCatatan: `Cloned dari Produk SGM: ${p?.name || ''}`,
     namaProduk: p?.name || '', kategori: 'lainnya', harga: p?.price || 0, hargaCoret: p?.originalPrice || 0, stok: p?.stock || 0,
+    priceLabel: p?.priceLabel || null, priceMin: p?.priceMin || null, priceMax: p?.priceMax || null,
     deskripsi: p?.description || '', gambarUrl: p?.imageUrl || '', imageRotation: 0, imageAspect: '1:1',
     status: 'pending', isFeatured: false, isPremium: false,
     paket: 'gratis', backlinkSgm: true,
@@ -753,6 +755,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
     : (prefillFromSgm ? sgmToIklanForm(prefillFromSgm) : (item || {
       cpNama: '', cpWhatsapp: '', cpToko: '', cpLokasi: '', cpEmail: '', cpCatatan: '',
       namaProduk: '', kategori: 'lainnya', harga: 0, hargaCoret: 0, stok: 0,
+      priceLabel: null, priceMin: null, priceMax: null,
       deskripsi: '', gambarUrl: '', imageRotation: 0, imageAspect: '1:1',
       status: 'approved', isFeatured: false, isPremium: false,
       backlinkSgm: true,
@@ -773,6 +776,37 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
     if (!siteSlug) return
     fetch(`/api/categories?siteId=${siteSlug}`).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
   }, [siteSlug])
+
+  // === Batch 4: CP history (3 terakhir di localStorage) + auto-fill Nama Toko per site ===
+  const SITE_TOKO: Record<string, string> = {
+    cariruang: 'CariRuang',
+    otohub: 'OtoHub',
+    ruangiklan: 'Ruang Iklan',
+  }
+  const siteTokoName = siteSlug ? (SITE_TOKO[siteSlug] || siteSlug) : (kind === 'sgm' ? 'Smart Global Mandiri' : 'Ruang Iklan')
+  const [cpHistory, setCpHistory] = useState<any[]>([])
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('sgm-cp-history')
+      if (raw) setCpHistory(JSON.parse(raw))
+    } catch {}
+    // Auto-fill cpToko berdasarkan site kalau kosong (Smart Global Mandiri / CariRuang / OtoHub / Ruang Iklan)
+    setForm((prev: any) => prev.cpToko ? prev : { ...prev, cpToko: siteTokoName })
+  }, [siteSlug, kind])
+  const saveCpHistory = () => {
+    try {
+      const entry = { cpNama: form.cpNama, cpWhatsapp: form.cpWhatsapp, cpEmail: form.cpEmail, cpLokasi: form.cpLokasi, cpToko: form.cpToko, ts: Date.now() }
+      if (!entry.cpNama && !entry.cpWhatsapp) return  // skip kalau CP kosong
+      const raw = localStorage.getItem('sgm-cp-history')
+      let arr: any[] = raw ? JSON.parse(raw) : []
+      // dedup by cpWhatsapp (atau cpNama kalau no WA), keep most recent first, max 3
+      arr = arr.filter((e: any) => (e.cpWhatsapp && e.cpWhatsapp !== entry.cpWhatsapp) || (!e.cpWhatsapp && e.cpNama !== entry.cpNama))
+      arr.unshift(entry)
+      arr = arr.slice(0, 3)
+      localStorage.setItem('sgm-cp-history', JSON.stringify(arr))
+      setCpHistory(arr)
+    } catch {}
+  }
   const addCatLocal = async () => {
     if (!newCat.trim()) return
     setCatBusy(true)
@@ -873,6 +907,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
 
   const handleSave = async () => {
     setSaving(true)
+    saveCpHistory()  // Batch 4: simpan CP ke localStorage (3 terakhir)
     try {
       if (kind === 'sgm' && sgmProduct) {
         // SGM (Product) — map form → Product fields, PATCH /api/products/[id].
@@ -1026,8 +1061,39 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                 ) : (
                   <FieldSelect label="Kategori" value={form.kategori} onChange={(v) => set('kategori', v)} options={KATEGORI} />
                 )}
-                <FieldInput label="Harga (Rp)" type="number" value={form.harga} onChange={(v) => set('harga', Number(v))} />
-                <FieldInput label="Harga Coret" type="number" value={form.hargaCoret} onChange={(v) => set('hargaCoret', Number(v))} />
+                {/* Mode Harga (Batch 4): Tetap / Call for Price / Konsultasikan / Range */}
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-gray-700">Mode Harga</label>
+                  <select
+                    value={form.priceLabel === 'Call for Price' ? 'call' : form.priceLabel === 'Konsultasikan' ? 'konsultasi' : (form.priceMin && form.priceMax) ? 'range' : 'tetap'}
+                    onChange={(e) => {
+                      const m = e.target.value
+                      if (m === 'call') setForm({ ...form, priceLabel: 'Call for Price', priceMin: null, priceMax: null, harga: 0 })
+                      else if (m === 'konsultasi') setForm({ ...form, priceLabel: 'Konsultasikan', priceMin: null, priceMax: null, harga: 0 })
+                      else if (m === 'range') setForm({ ...form, priceLabel: null, priceMin: form.priceMin || 0, priceMax: form.priceMax || 0 })
+                      else setForm({ ...form, priceLabel: null, priceMin: null, priceMax: null })
+                    }}
+                    className="w-full text-xs border rounded px-2 py-1"
+                  >
+                    <option value="tetap">Harga Tetap (Rp)</option>
+                    <option value="call">Call for Price</option>
+                    <option value="konsultasi">Konsultasikan</option>
+                    <option value="range">Range Harga</option>
+                  </select>
+                </div>
+                {form.priceLabel === 'Call for Price' || form.priceLabel === 'Konsultasikan' ? (
+                  <p className="text-[10px] text-gray-500 italic">Harga tampil sebagai "{form.priceLabel}" — buyer WA untuk negosiasi.</p>
+                ) : (form.priceMin && form.priceMax) ? (
+                  <>
+                    <FieldInput label="Harga Min (Rp)" type="number" value={form.priceMin} onChange={(v) => set('priceMin', Number(v))} />
+                    <FieldInput label="Harga Max (Rp)" type="number" value={form.priceMax} onChange={(v) => set('priceMax', Number(v))} />
+                  </>
+                ) : (
+                  <>
+                    <FieldInput label="Harga (Rp)" type="number" value={form.harga} onChange={(v) => set('harga', Number(v))} />
+                    <FieldInput label="Harga Coret" type="number" value={form.hargaCoret} onChange={(v) => set('hargaCoret', Number(v))} />
+                  </>
+                )}
                 <FieldInput label="Stok" type="number" value={form.stok} onChange={(v) => set('stok', Number(v))} />
               </div>
 
@@ -1081,6 +1147,18 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
               <div className="border-t pt-3 mt-3">
                 <div className="text-xs font-bold text-gray-700 mb-2">📋 Data Calon Penjual (CP)</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {cpHistory.length > 0 && (
+                    <div className="space-y-1 col-span-full">
+                      <label className="text-xs font-semibold text-gray-700">CP Terakhir (klik untuk isi otomatis — Batch 4)</label>
+                      <div className="flex flex-wrap gap-1">
+                        {cpHistory.map((cp, i) => (
+                          <button key={i} type="button" onClick={() => setForm({ ...form, cpNama: cp.cpNama || '', cpWhatsapp: cp.cpWhatsapp || '', cpEmail: cp.cpEmail || '', cpLokasi: cp.cpLokasi || '' })} className="text-[10px] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded px-2 py-1">
+                            {cp.cpNama || '(tanpa nama)'} {cp.cpWhatsapp ? `· ${cp.cpWhatsapp}` : ''}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <FieldInput label="Nama Penjual (CP)" value={form.cpNama} onChange={(v) => set('cpNama', v)} />
                   <FieldInput label="WhatsApp CP" value={form.cpWhatsapp} onChange={(v) => set('cpWhatsapp', v)} />
                   <FieldInput label="Email CP" value={form.cpEmail} onChange={(v) => set('cpEmail', v)} />
@@ -1134,7 +1212,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                     try {
                       const res = await fetch('/api/seo-keywords/generate', {
                         method: 'POST', headers: {'Content-Type':'application/json'},
-                        body: JSON.stringify({ segment: 'iklanProduk', attrs: { namaProduk: form.namaProduk, kategori: form.kategori, cpToko: form.cpToko, cpLokasi: form.cpLokasi, judul: form.seoJudul } })
+                        body: JSON.stringify({ segment: 'iklanProduk', attrs: { namaProduk: form.namaProduk, kategori: form.kategori, cpToko: form.cpToko, cpLokasi: form.cpLokasi, judul: form.seoJudul, deskripsi: form.deskripsi } })
                       })
                       const data = await res.json()
                       if (!res.ok) { alert('❌ ' + (data.error || 'Gagal generate')); return }
@@ -1143,7 +1221,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                     } catch (e: any) { alert('❌ ' + e.message) }
                   }} className="text-xs bg-purple-600 hover:bg-purple-700 text-white px-2 py-1 rounded font-semibold">⚡ Generate Keywords</button>
                 </div>
-                <Textarea value={form.seoKeywordsList || ''} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={4} maxLength={5000} placeholder="Klik Generate Keywords untuk auto-generate ratusan keyword SEO. Pisahkan koma. Bisa edit manual. (max 5000 char)" className="mt-1 text-xs font-mono" />
+                <Textarea value={form.seoKeywordsList || ''} onChange={(e) => setForm({ ...form, seoKeywordsList: e.target.value })} rows={5} maxLength={200000} placeholder="Klik Generate Keywords untuk auto-generate 5000 keyword SEO (sesuai judul + isi iklan + modifier termurah/terdekat/strategis/lokasi). Pisahkan koma. Bisa edit manual. Scroll untuk lihat semua." className="mt-1 text-xs font-mono" />
                 {form.seoKeywordsList && <p className="text-[10px] text-gray-500 mt-1">{form.seoKeywordsList.split(',').filter(Boolean).length} keyword terisi</p>}
                 <label className="flex items-center gap-2 text-xs mt-2">
                   <Switch checked={form.seoKeywordsVisible || false} onCheckedChange={(v) => setForm({ ...form, seoKeywordsVisible: v })} />
@@ -1151,6 +1229,26 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                 </label>
               </div>
               <FieldTextareaWithAI label="🔥 Iklan Hooked (text promo di tengah halaman)" field="iklanHooked" value={form.iklanHooked} onChange={(v) => set('iklanHooked', v)} onAI={handleAIGenerate} loading={aiLoading === 'iklanHooked'} rows={4} placeholder="🔥 PROMO SPESIAL! Beli sekarang dapat diskon..." />
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-gray-700">Pilih Template Closing (10 alternatif — Batch 4)</label>
+                <select
+                  value=""
+                  onChange={(e) => { if (e.target.value) setForm({ ...form, closingIklan: e.target.value }) }}
+                  className="w-full text-xs border rounded px-2 py-1"
+                >
+                  <option value="">— Pilih template closing (atau tulis manual di bawah) —</option>
+                  <option value="Segera hubungi kami sekarang! 📞">1. Segera hubungi kami</option>
+                  <option value="Jangan sampai ketinggalan, pesan hari ini! ⏰">2. Jangan sampai ketinggalan</option>
+                  <option value="Jangan sampai kehabisan, stok terbatas! 🔥">3. Jangan sampai kehabisan</option>
+                  <option value="Pesan sekarang sebelum harga naik! 💰">4. Pesan sebelum harga naik</option>
+                  <option value="Limited offer! Segera amankan sekarang! 🚀">5. Limited offer</option>
+                  <option value="Hubungi kami untuk pemesanan & info lebih lanjut. 📱">6. Hubungi untuk pemesanan</option>
+                  <option value="Jangan tunda lagi, miliki sekarang juga! ✨">7. Miliki sekarang juga</option>
+                  <option value="Promo terbatas! Segera pesan sebelum kehabisan! 🎯">8. Promo terbatas</option>
+                  <option value="Konsultasi gratis sekarang, WA langsung! 💬">9. Konsultasi gratis</option>
+                  <option value="Buruan pesan sekarang, sebelum stok habis! ⚡">10. Buruan pesan</option>
+                </select>
+              </div>
               <FieldTextareaWithAI label="💬 Closing Iklan (text penutup di bawah + CTA WA)" field="closingIklan" value={form.closingIklan} onChange={(v) => set('closingIklan', v)} onAI={handleAIGenerate} loading={aiLoading === 'closingIklan'} rows={3} placeholder={`Jangan sampai kehabisan!\nStok terbatas, pesan sekarang!`} />
               <FieldWithAI label="📱 Floating WA Text (text saat user klik tombol WA)" field="floatingWaText" value={form.floatingWaText} onChange={(v) => set('floatingWaText', v)} onAI={handleAIGenerate} loading={aiLoading === 'floatingWaText'} placeholder={`Halo, saya tertarik dengan ${form.namaProduk}. Apakah masih tersedia?`} />
               <FieldTextareaWithAI label="📤 Share WA Text (text saat user share ke WA)" field="shareWaText" value={form.shareWaText} onChange={(v) => set('shareWaText', v)} onAI={handleAIGenerate} loading={aiLoading === 'shareWaText'} rows={3} placeholder={`🔥 ${form.namaProduk}\n💰 Harga spesial!\n👉 Lihat: link`} />

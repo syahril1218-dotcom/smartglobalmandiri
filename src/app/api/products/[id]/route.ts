@@ -54,8 +54,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   try {
     const body = await req.json()
 
-    // Keywords length cap (Req 5): max 5000 char per keyword field.
-    const KW_MAX = 5000
+    // Keywords length cap (Batch 4): max 200000 char per keyword field.
+    // Naik dari 5000 → 200000 supaya generate 5000 keyword (≈110k char) bisa di-save tanpa error.
+    const KW_MAX = 200000
     for (const f of ['keywords', 'seoKeywords', 'seoKeywordsList'] as const) {
       const v = (body as any)[f]
       if (typeof v === 'string' && v.length > KW_MAX) {

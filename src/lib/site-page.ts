@@ -194,8 +194,12 @@ export function siteLandingJsonLd(site: ResolvedSite) {
     {
       '@context': 'https://schema.org',
       '@type': 'Organization',
-      name: 'PT. Smart Global Mandiri',
-      url: PUBLIC_BASE_URL,
+      name: site.name,
+      alternateName: site.siteNameSERP,
+      url: subSiteUrl(site.slug),
+      logo: `${PUBLIC_BASE_URL}${site.ogImage}`,
+      image: `${PUBLIC_BASE_URL}${site.ogImage}`,
+      parentOrganization: { '@type': 'Organization', name: 'PT. Smart Global Mandiri', url: PUBLIC_BASE_URL },
       sameAs: ['https://wa.me/6282122154618'],
     },
     {
@@ -240,6 +244,16 @@ export function siteProductJsonLd(
       url,
       offers,
       brand: { '@type': 'Brand', name: site.name },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: site.name,
+      alternateName: site.siteNameSERP,
+      url: subSiteUrl(site.slug),
+      logo: `${PUBLIC_BASE_URL}${site.ogImage}`,
+      image: `${PUBLIC_BASE_URL}${site.ogImage}`,
+      parentOrganization: { '@type': 'Organization', name: 'PT. Smart Global Mandiri', url: PUBLIC_BASE_URL },
     },
     {
       '@context': 'https://schema.org',

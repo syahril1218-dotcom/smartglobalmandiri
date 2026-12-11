@@ -17,13 +17,13 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   try {
-    const { name, brand, tipe, category, location, judul } = await req.json()
+    const { name, brand, tipe, category, location, judul, deskripsi } = await req.json()
 
     if (!name || !name.trim()) {
       return NextResponse.json({ error: 'Nama produk wajib diisi' }, { status: 400 })
     }
 
-    const keywordArray = generateProductKeywords({ name, brand, tipe, category, location, judul })
+    const keywordArray = generateProductKeywords({ name, brand, tipe, category, location, judul, deskripsi })
 
     return NextResponse.json({
       ok: true,
