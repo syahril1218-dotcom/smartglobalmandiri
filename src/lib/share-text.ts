@@ -26,20 +26,23 @@ function truncate(s: string | null | undefined, n: number): string {
   return (nl > 0 ? cut.slice(0, nl) : cut).trim() + '…'
 }
 
-function discPct(price: number, coret?: number | null): number {
-  return coret && coret > price ? Math.round((1 - price / coret) * 100) : 0
+function discPct(price: number | bigint, coret?: number | bigint | null): number {
+  const p = Number(price)
+  const c = coret != null ? Number(coret) : 0
+  return c && c > p ? Math.round((1 - p / c) * 100) : 0
 }
 
 /** Share text Produk SGM (katalog sendiri) — nama, brand, tipe, harga, rating, stok, spec, deskripsi, link. */
 export function shareProdukText(p: {
-  name: string; slug: string; price: number; originalPrice?: number | null
+  name: string; slug: string; price: number | bigint; originalPrice?: number | bigint | null
   brand?: string | null; tipe?: string | null; rating: number; soldCount: number
   stock: number; location?: string | null; spesifikasi?: string | null
   description?: string | null; shortDesc?: string | null
 }): string {
   const url = `${SITE_URL}/produk/${p.slug}`
-  const disc = discPct(p.price, p.originalPrice)
-  const priceStr = p.price === 0 ? '📞 Call for Price' : `Rp ${p.price.toLocaleString('id-ID')}`
+  const priceNum = Number(p.price)
+  const disc = discPct(priceNum, p.originalPrice)
+  const priceStr = priceNum === 0 ? '📞 Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`
   const L: string[] = [`🛍️ ${p.name}`]
   if (p.brand) L.push(`🏷️ Brand: ${p.brand}`)
   if (p.tipe) L.push(`📦 Tipe: ${p.tipe}`)
@@ -59,13 +62,14 @@ export function shareProdukText(p: {
 
 /** Share text Ruang Iklan detail — nama, harga, toko, lokasi, kategori, stok, deskripsi, link. */
 export function shareIklanText(item: {
-  namaProduk: string; slug: string; harga: number; hargaCoret?: number | null
+  namaProduk: string; slug: string; harga: number | bigint; hargaCoret?: number | bigint | null
   kategori?: string; cpToko?: string | null; cpNama?: string; cpLokasi?: string | null
   stok?: number | null; deskripsi: string; seoH1?: string | null
 }): string {
   const url = `${SITE_URL}/ruangiklan/${item.slug}`
-  const disc = discPct(item.harga, item.hargaCoret)
-  const priceStr = `Rp ${item.harga.toLocaleString('id-ID')}`
+  const hargaNum = Number(item.harga)
+  const disc = discPct(hargaNum, item.hargaCoret)
+  const priceStr = `Rp ${hargaNum.toLocaleString('id-ID')}`
   const L: string[] = [`🔥 ${item.seoH1 || item.namaProduk}`]
   L.push(`💰 Harga: ${priceStr}${disc ? ` (HEMAT ${disc}%!)` : ''}`)
   if (item.cpToko || item.cpNama) L.push(`🏪 Toko: ${item.cpToko || item.cpNama}`)
@@ -79,13 +83,14 @@ export function shareIklanText(item: {
 
 /** Share text Ruang Iklan PROMO — nama, harga, toko, lokasi, deskripsi, link promo. */
 export function sharePromoText(item: {
-  namaProduk: string; slug: string; harga: number; hargaCoret?: number | null
+  namaProduk: string; slug: string; harga: number | bigint; hargaCoret?: number | bigint | null
   cpToko?: string | null; cpNama?: string; cpLokasi?: string | null
   deskripsi: string; seoH1?: string | null
 }): string {
   const url = `${SITE_URL}/ruangiklan/promo/${item.slug}`
-  const disc = discPct(item.harga, item.hargaCoret)
-  const priceStr = `Rp ${item.harga.toLocaleString('id-ID')}`
+  const hargaNum = Number(item.harga)
+  const disc = discPct(hargaNum, item.hargaCoret)
+  const priceStr = `Rp ${hargaNum.toLocaleString('id-ID')}`
   const L: string[] = [`🔥 ${item.seoH1 || item.namaProduk}`]
   L.push(`💰 Harga: ${priceStr}${disc ? ` (HEMAT ${disc}%!)` : ''}`)
   if (item.cpToko || item.cpNama) L.push(`🏪 Toko: ${item.cpToko || item.cpNama}`)
@@ -98,13 +103,14 @@ export function sharePromoText(item: {
 
 /** Share text contoh produk Ruang Iklan — nama, harga, toko, lokasi, kategori, link. */
 export function shareContohText(p: {
-  name: string; slug: string; price: number; originalPrice?: number | null
+  name: string; slug: string; price: number | bigint; originalPrice?: number | bigint | null
   toko: string; lokasi: string; catLabel?: string
 }): string {
   const url = `${SITE_URL}/ruangiklan/contoh/${p.slug}`
-  const disc = discPct(p.price, p.originalPrice)
+  const priceNum = Number(p.price)
+  const disc = discPct(priceNum, p.originalPrice)
   const L: string[] = [`🛍️ ${p.name}`]
-  L.push(`💰 Harga: Rp ${p.price.toLocaleString('id-ID')}${disc ? ` (HEMAT ${disc}%!)` : ''}`)
+  L.push(`💰 Harga: Rp ${priceNum.toLocaleString('id-ID')}${disc ? ` (HEMAT ${disc}%!)` : ''}`)
   L.push(`🏪 Toko: ${p.toko}`)
   L.push(`📍 Lokasi: ${p.lokasi}`)
   if (p.catLabel) L.push(`🏷️ Kategori: ${p.catLabel}`)

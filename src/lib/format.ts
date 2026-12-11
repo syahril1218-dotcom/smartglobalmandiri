@@ -46,9 +46,11 @@ export function timeAgo(d: Date | string): string {
   return formatDate(date)
 }
 
-export function discountPercent(price: number, originalPrice?: number | null): number {
-  if (!originalPrice || originalPrice <= price) return 0
-  return Math.round(((originalPrice - price) / originalPrice) * 100)
+export function discountPercent(price: number | bigint, originalPrice?: number | bigint | null): number {
+  const p = Number(price)
+  const o = originalPrice != null ? Number(originalPrice) : 0
+  if (!o || o <= p) return 0
+  return Math.round(((o - p) / o) * 100)
 }
 
 export function truncate(s: string, n: number): string {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
+import { safePrice, safeIntField } from '@/lib/safe-price'
 
 export const dynamic = 'force-dynamic'
 
@@ -86,6 +87,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Harga wajib diisi (harus angka positif). 0 = Call/-' }, { status: 400 })
     }
 
+    // Safe price: harga > Rp 2,147 Miliar (Int overflow) → simpan sebagai priceLabel
+    // string (formatIDR) + price=0. Hindari Prisma crash "Unable to fit into INT4".
+    const safe = safePrice(priceNum, priceLabel)
+
     // Keywords length cap (Batch 4): max 200000 char per keyword field.
     // Naik dari 5000 → 200000 supaya generate 5000 keyword (≈110k char) bisa di-save tanpa error.
     const KW_MAX = 200000
@@ -101,8 +106,8 @@ export async function POST(req: NextRequest) {
     const product = await db.product.create({
       data: {
         name: trimmedName, slug, description, shortDesc,
-        price: priceNum,
-        originalPrice: originalPrice ? Number(originalPrice) : null,
+        price: safe.price,
+        originalPrice: safeIntField(originalPrice),
         imageUrl, images: images || null,
         stock: stock ? Number(stock) : 0,
         categoryId: categoryIdNum,
@@ -119,9 +124,9 @@ export async function POST(req: NextRequest) {
         spesifikasi: spesifikasi || null,
         whatsappClosing: whatsappClosing || null,
         videoUrl: videoUrl || null,
-        priceLabel: priceLabel || null,
-        priceMin: priceMin ? Number(priceMin) : null,
-        priceMax: priceMax ? Number(priceMax) : null,
+        priceLabel: safe.priceLabel,
+        priceMin: safeIntField(priceMin),
+        priceMax: safeIntField(priceMax),
         cpNama: cpNama || null, cpWhatsapp: cpWhatsapp || null,
         cpEmail: cpEmail || null, cpToko: cpToko || null,
         cpEcommerce: cpEcommerce || null, cpSosmed: cpSosmed || null,

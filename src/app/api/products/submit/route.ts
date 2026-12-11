@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { safePrice, safeIntField } from '@/lib/safe-price'
 
 /**
  * POST /api/products/submit — CP (Contact Person) submit produk BARU ke sub-site
@@ -80,9 +81,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // === Price handling: priceLabel (CALL/Konsultasikan) > price tetap ===
-    const priceLabel = body.priceLabel ? String(body.priceLabel).trim() : null
-    const price = priceLabel ? 0 : (Number(String(body.price || 0).replace(/[^\d-]/g, '')) || 0)
+    // === Price handling: priceLabel (CALL) > numeric price. Harga properti/mobil
+    // mewah sering > Rp 2,147 Miliar (Int overflow) → simpan sebagai priceLabel
+    // string (formatIDR) + price=0. Lihat safe-price.ts. ===
+    const { price, priceLabel } = safePrice(body.price, body.priceLabel)
 
     // === Generate unique slug ===
     const baseSlug = slugify(body.name)
@@ -101,9 +103,9 @@ export async function POST(req: NextRequest) {
         shortDesc: body.shortDesc?.trim()?.slice(0, 160) || null,
         price,
         priceLabel,
-        priceMin: body.priceMin ? Number(body.priceMin) : null,
-        priceMax: body.priceMax ? Number(body.priceMax) : null,
-        originalPrice: body.originalPrice ? Number(body.originalPrice) : null,
+        priceMin: safeIntField(body.priceMin),
+        priceMax: safeIntField(body.priceMax),
+        originalPrice: safeIntField(body.originalPrice),
         imageUrl: body.imageUrl?.trim() || null,
         stock: Number(body.stock) || 0,
         categoryId,

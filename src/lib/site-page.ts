@@ -223,9 +223,9 @@ export function siteProductJsonLd(
     slug: string
     shortDesc?: string | null
     description?: string | null
-    price: number
-    priceMin?: number | null
-    priceMax?: number | null
+    price: number | bigint
+    priceMin?: number | bigint | null
+    priceMax?: number | bigint | null
     priceLabel?: string | null
     imageUrl?: string | null
   },

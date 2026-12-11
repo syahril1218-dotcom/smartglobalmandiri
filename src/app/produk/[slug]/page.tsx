@@ -36,8 +36,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
   const productUrl = `${siteUrl}/produk/${product.slug}`
-  const disc = discountPercent(product.price, product.originalPrice || 0)
-  const priceText = product.priceLabel ? product.priceLabel : (product.price === 0 ? 'Call for Price' : `Rp ${product.price.toLocaleString('id-ID')}`)
+  const priceNum = Number(product.price)
+  const disc = discountPercent(priceNum, product.originalPrice || 0)
+  const priceText = product.priceLabel ? product.priceLabel : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
 
   // FIX: Jangan pakai data URL untuk og:image dan twitter:image
   // Google tidak bisa index data URL → GSC error
@@ -114,8 +115,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
   const productUrl = `${siteUrl}/produk/${product.slug}`
-  const disc = discountPercent(product.price, product.originalPrice || 0)
-  const priceText = product.priceLabel ? product.priceLabel : (product.price === 0 ? 'Call for Price' : `Rp ${product.price.toLocaleString('id-ID')}`)
+  const priceNum = Number(product.price)
+  const disc = discountPercent(priceNum, product.originalPrice || 0)
+  const priceText = product.priceLabel ? product.priceLabel : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
 
   // FIX: Google REQUIRES image & offers di Product schema
   // Jika data URL → pakai placeholder HTTP URL (Google bisa index)

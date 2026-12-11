@@ -31,7 +31,7 @@ async function buildSystemPrompt(): Promise<string> {
 
   const catList = categories.map(c => `- ${c.name}`).join('\n')
   const prodList = featured.map(p =>
-    `- ${p.name} (Kategori: ${p.category.name}, Harga: Rp ${p.price.toLocaleString('id-ID')}, link: /?view=product&slug=${p.slug})`
+    `- ${p.name} (Kategori: ${p.category.name}, Harga: Rp ${Number(p.price).toLocaleString('id-ID')}, link: /?view=product&slug=${p.slug})`
   ).join('\n')
 
   return `Anda adalah Asisten Chatbot SGM (PT. Smart Global Mandiri), perusahaan retail & jasa online di Indonesia yang menjual berbagai produk dan jasa.
@@ -187,8 +187,10 @@ export async function generateReply(userMessage: string, ctx: ChatContext): Prom
         if (products.length > 0) {
           contextProducts = '\n\nPRODUK YANG RELEVAN DITEMUKAN DI DATABASE (gunakan data ini untuk jawab customer):\n' +
             products.map(p => {
-              const priceText = p.price === 0 ? 'Call for Price' : `Rp ${p.price.toLocaleString('id-ID')}`
-              const discText = p.originalPrice && p.originalPrice > p.price ? ` (coret: Rp ${p.originalPrice.toLocaleString('id-ID')}, hemat ${Math.round((1 - p.price / p.originalPrice) * 100)}%)` : ''
+              const priceNum = Number(p.price)
+              const coretNum = p.originalPrice != null ? Number(p.originalPrice) : 0
+              const priceText = priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`
+              const discText = coretNum && coretNum > priceNum ? ` (coret: Rp ${coretNum.toLocaleString('id-ID')}, hemat ${Math.round((1 - priceNum / coretNum) * 100)}%)` : ''
               return `- Nama: ${p.name}
   Harga: ${priceText}${discText}
   Tipe: ${p.tipe || '-'}
@@ -258,8 +260,10 @@ async function generateFallbackReplyWithProducts(message: string): Promise<strin
       if (products.length > 0) {
         const lines: string[] = ['Halo Kak... Saya menemukan produk berikut:']
         for (const p of products) {
-          const priceText = p.price === 0 ? '📞 Call for Price' : `Rp ${p.price.toLocaleString('id-ID')}`
-          const discText = p.originalPrice && p.originalPrice > p.price ? ` (hemat ${Math.round((1 - p.price / p.originalPrice) * 100)}%)` : ''
+          const priceNum = Number(p.price)
+          const coretNum = p.originalPrice != null ? Number(p.originalPrice) : 0
+          const priceText = priceNum === 0 ? '📞 Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`
+          const discText = coretNum && coretNum > priceNum ? ` (hemat ${Math.round((1 - priceNum / coretNum) * 100)}%)` : ''
           lines.push(`\n📦 ${p.name}`)
           lines.push(`   Harga: ${priceText}${discText}`)
           lines.push(`   Tipe: ${p.tipe || '-'} | Brand: ${p.brand || '-'}`)

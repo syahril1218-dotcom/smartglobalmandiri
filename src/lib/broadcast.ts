@@ -17,8 +17,8 @@ export interface BroadcastInput {
 export function buildProductMessage(p: {
   name: string
   shortDesc: string | null
-  price: number
-  originalPrice?: number | null
+  price: number | bigint
+  originalPrice?: number | bigint | null
   slug: string
   location?: string | null
   imageUrl?: string | null
@@ -28,10 +28,12 @@ export function buildProductMessage(p: {
   lines.push('')
   if (p.shortDesc) lines.push(p.shortDesc.replace(/<[^>]+>/g, ''))
   lines.push('')
-  lines.push(`💰 Harga: <b>Rp ${p.price.toLocaleString('id-ID')}</b>`)
-  if (p.originalPrice && p.originalPrice > p.price) {
-    const disc = Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100)
-    lines.push(`  (Coret Rp ${p.originalPrice.toLocaleString('id-ID')} · Hemat ${disc}%)`)
+  const priceNum = Number(p.price)
+  const coretNum = p.originalPrice != null ? Number(p.originalPrice) : 0
+  lines.push(`💰 Harga: <b>Rp ${priceNum.toLocaleString('id-ID')}</b>`)
+  if (coretNum && coretNum > priceNum) {
+    const disc = Math.round(((coretNum - priceNum) / coretNum) * 100)
+    lines.push(`  (Coret Rp ${coretNum.toLocaleString('id-ID')} · Hemat ${disc}%)`)
   }
   if (p.location) lines.push(`📍 ${p.location}`)
   lines.push('')

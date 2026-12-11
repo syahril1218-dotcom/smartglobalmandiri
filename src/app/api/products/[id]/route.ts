@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
+import { safePrice, safeIntField } from '@/lib/safe-price'
 
 export const dynamic = 'force-dynamic'
 
@@ -69,15 +70,29 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const NULLABLE_STR = ['description','shortDesc','imageUrl','images','keywords','location',
       'seoTitle','seoDescription','seoH1','seoH2','seoH3','seoKeywords','seoKeywordsList',
       'iklanHooked','floatingWaText','shareWaText','tipe','brand','spesifikasi','whatsappClosing',
-      'videoUrl','priceLabel','cpNama','cpWhatsapp','cpEmail','cpToko','cpEcommerce','cpSosmed',
+      'videoUrl','cpNama','cpWhatsapp','cpEmail','cpToko','cpEcommerce','cpSosmed',
       'cpLokasi','cpCatatan','gambarTambahan','siteId']
     for (const f of NULLABLE_STR) {
       if (f in body) data[f] = body[f] === '' ? null : body[f]
     }
     // Numeric — parse hanya kalau non-empty non-null (NaN crash dihindari).
-    for (const f of ['price','originalPrice','stock','categoryId','priceMin','priceMax']) {
+    // price/priceLabel/originalPrice/priceMin/priceMax ditangani terpisah via safePrice
+    // (Int overflow untuk harga properti/mobil mewah > Rp 2,147 Miliar → priceLabel string).
+    for (const f of ['stock','categoryId']) {
       if (body[f] !== undefined && body[f] !== null && body[f] !== '') data[f] = Number(body[f])
     }
+    if ('price' in body || 'priceLabel' in body) {
+      const safe = safePrice(body.price, body.priceLabel)
+      if ('price' in body) data.price = safe.price
+      if ('priceLabel' in body) {
+        data.priceLabel = body.priceLabel === '' ? null : (String(body.priceLabel).trim() || null)
+      } else if (safe.overflowed) {
+        data.priceLabel = safe.priceLabel  // auto-set label saat price overflow (admin edit harga saja)
+      }
+    }
+    if ('originalPrice' in body) data.originalPrice = safeIntField(body.originalPrice)
+    if ('priceMin' in body) data.priceMin = safeIntField(body.priceMin)
+    if ('priceMax' in body) data.priceMax = safeIntField(body.priceMax)
     // Boolean
     for (const f of ['isFeatured','isPremium','isActive','seoKeywordsVisible']) {
       if (f in body) data[f] = !!body[f]
