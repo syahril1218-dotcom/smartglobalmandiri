@@ -14,8 +14,14 @@ export async function GET(req: NextRequest) {
   const limit = parseInt(url.searchParams.get('limit') || '20')
   const offset = parseInt(url.searchParams.get('offset') || '0')
   const sort = url.searchParams.get('sort') || 'newest'
+  const all = url.searchParams.get('all') // 'true' = admin lihat semua (aktif + draft), bypass isActive
 
-  const where: any = { isActive: true }
+  const where: any = {}
+  // Hanya bypass isActive kalau admin (session valid) + all=true — supaya dashboard
+  // stats (Pending Review = draft) akurat. Public tetap hanya lihat isActive.
+  if (!(all === 'true' && getSession(req.headers.get('cookie')))) {
+    where.isActive = true
+  }
   if (search) {
     where.OR = [
       { name: { contains: search } },

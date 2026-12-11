@@ -222,3 +222,33 @@
 .group\/detail:hover .spin-360-paused {
   animation-play-state: running;
 }
+
+/* === Site Logo 3D — continuous 360° Y-axis rotation (CariRuang / OtoHub hero crest).
+   Reuses spin-360-y keyframe. Continuous (not paused). 2-face coin: front=monogram, back=name. */
+.logo-3d-scene {
+  perspective: 800px;
+  display: inline-block;
+}
+.logo-3d-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: spin-360-y 8s linear infinite;
+}
+.logo-3d-inner:hover {
+  animation-duration: 4s;
+}
+.logo-3d-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.logo-3d-back {
+  transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-3d-inner { animation: none; }
+}

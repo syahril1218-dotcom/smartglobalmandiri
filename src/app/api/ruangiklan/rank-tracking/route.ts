@@ -80,16 +80,18 @@ async function resolveTrackable(id: string) {
   }
   const prod = await db.product.findUnique({
     where: { id },
-    select: { id: true, slug: true, name: true, seoTitle: true, seoH1: true, imageUrl: true },
+    select: { id: true, slug: true, name: true, seoTitle: true, seoH1: true, imageUrl: true, siteId: true },
   })
   if (prod) {
+    // Sub-site product (siteId=cariruang/otohub) → URL /{siteId}/{slug}; SGM utama → /produk/{slug}.
+    const prodUrl = prod.siteId ? `${SITE_BASE}/${prod.siteId}/${prod.slug}` : `${SITE_BASE}/produk/${prod.slug}`
     return {
       kind: 'sgm' as const,
       id: prod.id,
       slug: prod.slug,
       namaProduk: prod.name,
       query: prod.seoTitle || prod.seoH1 || prod.name,
-      productUrl: `${SITE_BASE}/produk/${prod.slug}`,
+      productUrl: prodUrl,
     }
   }
   return null
@@ -113,10 +115,42 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json()
-    const { id, action, value } = body
+    const { id, action, value, siteId } = body
 
     // === BATCH: Auto-Detect Semua Produk (iklan seller + SGM katalog — disamakan) ===
     if (action === 'check-all') {
+      // Sub-site scope (cariruang/otohub): cek index Google hanya untuk produk site tersebut.
+      // URL = /{siteId}/{slug}. Skip iklan seller + SGM utama.
+      if (siteId) {
+        const prods = await db.product.findMany({
+          where: { siteId, isActive: true },
+          select: { id: true, slug: true, name: true, seoTitle: true, seoH1: true, imageUrl: true },
+          take: 100,
+        })
+        const results: any[] = []
+        let indexedCount = 0, notIndexedCount = 0, unknownCount = 0
+        for (const p of prods) {
+          const productUrl = `${SITE_BASE}/${siteId}/${p.slug}`
+          const query = p.seoTitle || p.seoH1 || p.name
+          const { indexed, rank } = await detectGoogleIndex(productUrl, query)
+          const updateData: any = { lastCheckedAt: new Date() }
+          if (indexed !== null) updateData.googleIndexed = indexed
+          if (rank !== null) updateData.googleRank = rank
+          await db.product.update({ where: { id: p.id }, data: updateData }).catch(() => {})
+          if (indexed === true) indexedCount++
+          else if (indexed === false) notIndexedCount++
+          else unknownCount++
+          results.push({ id: p.id, slug: p.slug, namaProduk: p.name, source: 'sgm', indexed, rank, hasImage: !!p.imageUrl })
+        }
+        return NextResponse.json({
+          ok: true,
+          total: prods.length,
+          indexed: indexedCount,
+          notIndexed: notIndexedCount,
+          unknown: unknownCount,
+          results,
+        })
+      }
       const [iklans, prods] = await Promise.all([
         db.iklanProduk.findMany({
           where: { status: 'approved' },
@@ -172,6 +206,30 @@ export async function POST(req: NextRequest) {
     // === BATCH: Submit semua iklan approved ke IndexNow (Bing/Yandex/Naver) + record timestamp ===
     // One-click bulk submission — alternative to per-product "Mark Submitted". Google tetap via sitemap.
     if (action === 'submit-all') {
+      // Sub-site scope (cariruang/otohub): submit URL produk site tersebut ke IndexNow.
+      // URL = /{siteId}/{slug} + landing sub-site + sitemap.
+      if (siteId) {
+        const prods = await db.product.findMany({
+          where: { siteId, isActive: true },
+          select: { id: true, slug: true },
+          take: 500,
+        })
+        const prodUrls = prods.map(p => `${SITE_BASE}/${siteId}/${p.slug}`)
+        const idxResults = await submitToIndexNow(
+          [`${SITE_BASE}/sitemap.xml`, `${SITE_BASE}/${siteId}`, ...prodUrls],
+          SITE_BASE,
+        )
+        const now = new Date()
+        await Promise.all(prods.map(p => db.product.update({ where: { id: p.id }, data: { gscSubmittedAt: now } }).catch(() => {})))
+        const okCount = idxResults.filter(r => r.ok).length
+        return NextResponse.json({
+          ok: true,
+          submitted: prods.length,
+          okCount,
+          totalEngines: idxResults.length,
+          indexNow: idxResults,
+        })
+      }
       const iklans = await db.iklanProduk.findMany({
         where: { status: 'approved' },
         select: { id: true, slug: true },
