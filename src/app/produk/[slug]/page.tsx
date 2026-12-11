@@ -193,8 +193,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
 
-      {/* Server-rendered HTML — Google bisa langsung baca ini */}
-      <ProductDetailClient product={product} related={related} />
+      {/* JSON.parse(JSON.stringify) — coerce BigInt price → Number (via db.ts BigInt.prototype.toJSON)
+          untuk serialisasi prop server→client. Pattern sama dgn 5 page lain (cariruang/otohub/dll).
+          Runtime: price jadi Number (≤2^53, cover Rp 10 Triliun). TS: JSON.parse return any → no type error. */}
+      <ProductDetailClient product={JSON.parse(JSON.stringify(product))} related={JSON.parse(JSON.stringify(related))} />
     </>
   )
 }

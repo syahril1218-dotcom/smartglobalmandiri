@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { safePrice, safeIntField } from '@/lib/safe-price'
+import { safePrice, safeBigIntField } from '@/lib/safe-price'
 
 /**
  * POST /api/products/submit — CP (Contact Person) submit produk BARU ke sub-site
@@ -103,9 +103,9 @@ export async function POST(req: NextRequest) {
         shortDesc: body.shortDesc?.trim()?.slice(0, 160) || null,
         price,
         priceLabel,
-        priceMin: safeIntField(body.priceMin),
-        priceMax: safeIntField(body.priceMax),
-        originalPrice: safeIntField(body.originalPrice),
+        priceMin: safeBigIntField(body.priceMin),
+        priceMax: safeBigIntField(body.priceMax),
+        originalPrice: safeBigIntField(body.originalPrice),
         imageUrl: body.imageUrl?.trim() || null,
         stock: Number(body.stock) || 0,
         categoryId,

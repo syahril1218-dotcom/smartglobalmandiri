@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
-import { safePrice, safeIntField } from '@/lib/safe-price'
+import { safePrice, safeBigIntField } from '@/lib/safe-price'
 
 export const dynamic = 'force-dynamic'
 
@@ -77,7 +77,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     // Numeric — parse hanya kalau non-empty non-null (NaN crash dihindari).
     // price/priceLabel/originalPrice/priceMin/priceMax ditangani terpisah via safePrice
-    // (Int overflow untuk harga properti/mobil mewah > Rp 2,147 Miliar → priceLabel string).
+    // (BigInt — cover harga sampai Rp 10 Triliun+ untuk properti/mobil mewah).
     for (const f of ['stock','categoryId']) {
       if (body[f] !== undefined && body[f] !== null && body[f] !== '') data[f] = Number(body[f])
     }
@@ -86,13 +86,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       if ('price' in body) data.price = safe.price
       if ('priceLabel' in body) {
         data.priceLabel = body.priceLabel === '' ? null : (String(body.priceLabel).trim() || null)
-      } else if (safe.overflowed) {
-        data.priceLabel = safe.priceLabel  // auto-set label saat price overflow (admin edit harga saja)
       }
     }
-    if ('originalPrice' in body) data.originalPrice = safeIntField(body.originalPrice)
-    if ('priceMin' in body) data.priceMin = safeIntField(body.priceMin)
-    if ('priceMax' in body) data.priceMax = safeIntField(body.priceMax)
+    if ('originalPrice' in body) data.originalPrice = safeBigIntField(body.originalPrice)
+    if ('priceMin' in body) data.priceMin = safeBigIntField(body.priceMin)
+    if ('priceMax' in body) data.priceMax = safeBigIntField(body.priceMax)
     // Boolean
     for (const f of ['isFeatured','isPremium','isActive','seoKeywordsVisible']) {
       if (f in body) data[f] = !!body[f]

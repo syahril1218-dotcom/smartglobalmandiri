@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
-import { safePrice, safeIntField } from '@/lib/safe-price'
+import { safePrice, safeBigIntField } from '@/lib/safe-price'
 
 export const dynamic = 'force-dynamic'
 
@@ -87,9 +87,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Harga wajib diisi (harus angka positif). 0 = Call/-' }, { status: 400 })
     }
 
-    // Safe price: harga > Rp 2,147 Miliar (Int overflow) → simpan sebagai priceLabel
-    // string (formatIDR) + price=0. Hindari Prisma crash "Unable to fit into INT4".
-    const safe = safePrice(priceNum, priceLabel)
+    // Safe price BigInt: parse dari string mentah (exact, no precision loss). priceLabel (CALL)
+    // > numeric price. Cover sampai Rp 10 Triliun+. Lihat safe-price.ts.
+    const safe = safePrice(price, priceLabel)
 
     // Keywords length cap (Batch 4): max 200000 char per keyword field.
     // Naik dari 5000 → 200000 supaya generate 5000 keyword (≈110k char) bisa di-save tanpa error.
@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
       data: {
         name: trimmedName, slug, description, shortDesc,
         price: safe.price,
-        originalPrice: safeIntField(originalPrice),
+        originalPrice: safeBigIntField(originalPrice),
         imageUrl, images: images || null,
         stock: stock ? Number(stock) : 0,
         categoryId: categoryIdNum,
@@ -125,8 +125,8 @@ export async function POST(req: NextRequest) {
         whatsappClosing: whatsappClosing || null,
         videoUrl: videoUrl || null,
         priceLabel: safe.priceLabel,
-        priceMin: safeIntField(priceMin),
-        priceMax: safeIntField(priceMax),
+        priceMin: safeBigIntField(priceMin),
+        priceMax: safeBigIntField(priceMax),
         cpNama: cpNama || null, cpWhatsapp: cpWhatsapp || null,
         cpEmail: cpEmail || null, cpToko: cpToko || null,
         cpEcommerce: cpEcommerce || null, cpSosmed: cpSosmed || null,

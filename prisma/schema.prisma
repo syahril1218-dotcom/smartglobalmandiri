@@ -30,9 +30,9 @@ model Product {
   slug           String   @unique
   description    String?
   shortDesc      String?
-  price          Int      @default(0)
+  price          BigInt   @default(0)
   priceLabel     String?  // CALL | Tanyakan | Diskusikan | Konsultasikan (null = pakai price)
-  originalPrice  Int?
+  originalPrice  BigInt?
   imageUrl       String?
   images         String?
   stock          Int      @default(0)
@@ -89,8 +89,9 @@ model Product {
   // Site.id adalah cuid. Plain string = simpan slug langsung, GET filter by slug jalan, no migration data.
   siteId         String?
   // === Tipe harga RANGE: priceMin/priceMax (null = bukan range). priceLabel non-null = CALL. price = TETAP. Spec A-C. ===
-  priceMin       Int?
-  priceMax       Int?
+  // BigInt (batch8): cover harga sampai Rp 10 Triliun+ (Int max ~2,147 Miliar → crash properti/mobil mewah).
+  priceMin       BigInt?
+  priceMax       BigInt?
   broadcasts     Broadcast[]
   customers      Customer[]
   orders         Order[]

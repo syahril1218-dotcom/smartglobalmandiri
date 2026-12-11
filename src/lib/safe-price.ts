@@ -1,49 +1,52 @@
-import { formatIDR } from './format'
-
 /**
- * Product.price/originalPrice/priceMin/priceMax adalah Int (Postgres INT4, max 2,147,483,647
- * ~Rp 2,147 Miliar). Harga properti (CariRuang) & mobil mewah (OtoHub) sering melebihi ini →
- * Prisma crash "Unable to fit integer value into INT4". Ruang Iklan (IklanProduk.harga BigInt) aman.
+ * Product.price/originalPrice/priceMin/priceMax adalah BigInt (migrated dari Int di batch8).
  *
- * Fix (batch7): tanpa migrasi DB (Int→BigInt berisiko + butuh prisma db push). Harga > INT_MAX
- * disimpan sebagai STRING di priceLabel (formatIDR) + price=0. Display logic priceText() sudah
- * render priceLabel as-is → tampil PERSIS sama dgn harga normal formatIDR. Sorting by price untuk
- * item > 2,147M jadi price=0 (minor; admin bisa pakai priceLabel="Call for Price" alternatif).
+ * Root cause: Int (Postgres INT4) max = 2,147,483,647 (~Rp 2,147 Miliar). Harga properti
+ * (CariRuang) & mobil mewah (OtoHub) sering melebihi ini → Prisma crash "Unable to fit
+ * integer value into INT4". Ruang Iklan (IklanProduk.harga) sudah BigInt sejak awal.
  *
- * Spec: cover harga sampai Rp 10.000.000.000.000 (10 Triliun) untuk CariRuang + OtoHub (Product).
- * Ruang Iklan (IklanProduk.harga BigInt) sudah cover nilai berapa pun sejak awal.
+ * Fix (batch8): BigInt menampung sampai 9.2×10^18 (jauh di atas Rp 10 Triliun). Serialisasi
+ * diatur global di db.ts (BigInt.prototype.toJSON → Number kalau ≤ 2^53, else string).
+ * Karena Rp 10 Triliun (10^13) < 2^53 (9×10^15), semua harga di range user tetap Number
+ * di JSON → display/sorting/price===0 check kompatibel tanpa perubahan frontend.
+ *
+ * Spec: cover harga sampai Rp 10.000.000.000.000 (10 Triliun) untuk CariRuang + OtoHub
+ * (Product). DB migration Int→BigInt data-safe (wajib jalankan `prisma db push` — Vercel
+ * tidak auto-migrate; buildCommand hanya db:generate).
  *
  * Prioritas: priceLabel (CALL/Tanyakan/Konsultasikan) > numeric price.
- *   - priceLabel set   → { price: 0, priceLabel, overflowed: false }
- *   - price > INT_MAX  → { price: 0, priceLabel: formatIDR(price), overflowed: true }
- *   - price valid      → { price, priceLabel: null, overflowed: false }
- *   - price negatif    → { price: 0, priceLabel: null, overflowed: false }
+ *   - priceLabel set → { price: 0n, priceLabel }
+ *   - price valid    → { price: BigInt, priceLabel: null }
+ *   - price negatif  → { price: 0n, priceLabel: null }
  */
-const INT_MAX = 2147483647
-
 export function safePrice(
   rawPrice: unknown,
   priceLabel?: string | null,
-): { price: number; priceLabel: string | null; overflowed: boolean } {
+): { price: bigint; priceLabel: string | null } {
   const label = priceLabel && String(priceLabel).trim() ? String(priceLabel).trim() : null
-  if (label) return { price: 0, priceLabel: label, overflowed: false }
+  if (label) return { price: BigInt(0), priceLabel: label }
 
-  const n = Number(String(rawPrice || 0).replace(/[^\d-]/g, '')) || 0
-  if (n < 0) return { price: 0, priceLabel: null, overflowed: false }
-  if (n > INT_MAX) return { price: 0, priceLabel: formatIDR(n), overflowed: true }
-  return { price: n, priceLabel: null, overflowed: false }
+  const cleaned = String(rawPrice || 0).replace(/[^\d-]/g, '') || '0'
+  const n = BigInt(cleaned)
+  if (n < BigInt(0)) return { price: BigInt(0), priceLabel: null }
+  return { price: n, priceLabel: null }
 }
 
 /**
- * safeIntField — untuk originalPrice/priceMin/priceMax (Int column, no label field).
+ * safeBigIntField — untuk originalPrice/priceMin/priceMax (BigInt column).
  *   - empty/null/undefined → null
- *   - > INT_MAX / negatif / invalid → null  (tidak simpan harga salah; admin pakai priceLabel)
- *   - valid → number (≤ INT_MAX)
+ *   - negatif/invalid      → null
+ *   - valid                → BigInt (exact, no precision loss)
  */
-export function safeIntField(rawValue: unknown): number | null {
+export function safeBigIntField(rawValue: unknown): bigint | null {
   if (rawValue === undefined || rawValue === null || rawValue === '') return null
-  const n = Number(String(rawValue).replace(/[^\d-]/g, ''))
-  if (isNaN(n) || n < 0) return null
-  if (n > INT_MAX) return null
-  return n
+  const cleaned = String(rawValue).replace(/[^\d-]/g, '')
+  if (!cleaned || cleaned === '-') return null
+  try {
+    const n = BigInt(cleaned)
+    if (n < BigInt(0)) return null
+    return n
+  } catch {
+    return null
+  }
 }
