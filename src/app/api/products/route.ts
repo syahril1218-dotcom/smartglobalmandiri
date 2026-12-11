@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
-import { safePrice, safeBigIntField } from '@/lib/safe-price'
+import { safePrice, safeBigIntField, createProductSafe } from '@/lib/safe-price'
 
 export const dynamic = 'force-dynamic'
 
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
     const slug = (body.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) +
       '-' + Math.random().toString(36).slice(2, 6)
 
-    const product = await db.product.create({
+    const product = await createProductSafe(db, {
       data: {
         name: trimmedName, slug, description, shortDesc,
         price: safe.price,
@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
         isActive: isActive !== false,
       },
       include: { category: true },
-    })
+    }, safe)
     // Ping IndexNow real-time kalau produk baru langsung aktif (Bing/Yandex 8-24 jam).
     if (product.isActive) {
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'

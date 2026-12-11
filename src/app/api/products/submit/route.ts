@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { safePrice, safeBigIntField } from '@/lib/safe-price'
+import { safePrice, safeBigIntField, createProductSafe } from '@/lib/safe-price'
 
 /**
  * POST /api/products/submit — CP (Contact Person) submit produk BARU ke sub-site
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
     // === Price handling: priceLabel (CALL) > numeric price. Harga properti/mobil
     // mewah sering > Rp 2,147 Miliar (Int overflow) → simpan sebagai priceLabel
     // string (formatIDR) + price=0. Lihat safe-price.ts. ===
-    const { price, priceLabel } = safePrice(body.price, body.priceLabel)
+    const safe = safePrice(body.price, body.priceLabel)
 
     // === Generate unique slug ===
     const baseSlug = slugify(body.name)
@@ -95,14 +95,14 @@ export async function POST(req: NextRequest) {
     }
 
     // === Create Product (isActive=false = pending admin approval) ===
-    const product = await db.product.create({
+    const product = await createProductSafe(db, {
       data: {
         name: String(body.name).trim(),
         slug,
         description: String(body.description).trim(),
         shortDesc: body.shortDesc?.trim()?.slice(0, 160) || null,
-        price,
-        priceLabel,
+        price: safe.price,
+        priceLabel: safe.priceLabel,
         priceMin: safeBigIntField(body.priceMin),
         priceMax: safeBigIntField(body.priceMax),
         originalPrice: safeBigIntField(body.originalPrice),
@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
         tipe: body.tipe?.trim() || null,
         brand: body.cpToko?.trim() || null,
       },
-    })
+    }, safe)
 
     return NextResponse.json({
       ok: true,

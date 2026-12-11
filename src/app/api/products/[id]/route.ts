@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
-import { safePrice, safeBigIntField } from '@/lib/safe-price'
+import { safePrice, safeBigIntField, updateProductSafe } from '@/lib/safe-price'
 
 export const dynamic = 'force-dynamic'
 
@@ -81,8 +81,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     for (const f of ['stock','categoryId']) {
       if (body[f] !== undefined && body[f] !== null && body[f] !== '') data[f] = Number(body[f])
     }
-    if ('price' in body || 'priceLabel' in body) {
-      const safe = safePrice(body.price, body.priceLabel)
+    const safe = ('price' in body || 'priceLabel' in body) ? safePrice(body.price, body.priceLabel) : null
+    if (safe) {
       if ('price' in body) data.price = safe.price
       if ('priceLabel' in body) {
         data.priceLabel = body.priceLabel === '' ? null : (String(body.priceLabel).trim() || null)
@@ -100,11 +100,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // HANYA saat reaktivasi, supaya edit produk aktif tetap cepat. Cron harian safety net).
     const before = await db.product.findUnique({ where: { id }, select: { isActive: true } })
 
-    const product = await db.product.update({
-      where: { id },
-      data,
-      include: { category: true },
-    })
+    const product = await updateProductSafe(db, id, data, safe ?? { overflowed: false, fallbackLabel: null })
     if (before && !before.isActive && product.isActive) {
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
       await pingContentIndexNow(`${siteUrl}/produk/${product.slug}`, siteUrl)
