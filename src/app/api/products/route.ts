@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
   else if (sort === 'price_high') orderBy = { price: 'desc' }
   else if (sort === 'popular') orderBy = { soldCount: 'desc' }
   else if (sort === 'rating') orderBy = { rating: 'desc' }
+  else if (sort === 'featured') orderBy = [{ isFeatured: 'desc' }, { createdAt: 'desc' }]
 
   const [products, total] = await Promise.all([
     db.product.findMany({

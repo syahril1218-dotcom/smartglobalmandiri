@@ -9,7 +9,7 @@
  *
  * PURE client — import hanya dari sub-sites.ts + wa-message.ts + komponen pure (no db).
  */
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   MessageCircle, MapPin, Search, Star, Crown, Eye, ShoppingBag,
   Megaphone, Package, ArrowRight, Tag, BadgeCheck,
@@ -64,30 +64,57 @@ export function SiteLandingClient({
   site: SubSiteTheme
   products: SiteProductClient[]
 }) {
+  const [allProducts, setAllProducts] = useState<SiteProductClient[]>(products)
+  const [total, setTotal] = useState<number>(products.length)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [q, setQ] = useState('')
   const [activeKat, setActiveKat] = useState<string>('all')
   const landingUrl = `${PUBLIC_BASE_URL}${site.path}`
   const heroWaText = `${site.greeting}, saya mau tanya produk di ${site.name}, link ${landingUrl}. Apakah tersedia?`
 
+  // Fetch total produk (untuk tombol "Load More" — tampilkan kalau allProducts < total).
+  // sort=featured → orderBy isFeatured desc, createdAt desc (match fetchSiteProducts server-side).
+  useEffect(() => {
+    fetch(`/api/products?siteId=${encodeURIComponent(site.slug)}&sort=featured&limit=1`)
+      .then(r => r.json())
+      .then(d => { if (typeof d.total === 'number') setTotal(d.total) })
+      .catch(() => {})
+  }, [site.slug])
+
+  // Load More — append 24 produk berikutnya (page 2, 3, 4...). Pakai API sort=featured
+  // supaya urutan konsisten dgn initial server-side fetch (isFeatured dulu, lalu createdAt).
+  const loadMore = async () => {
+    setLoadingMore(true)
+    try {
+      const res = await fetch(`/api/products?siteId=${encodeURIComponent(site.slug)}&sort=featured&limit=24&offset=${allProducts.length}`)
+      const d = await res.json()
+      if (Array.isArray(d.products) && d.products.length > 0) {
+        setAllProducts(prev => [...prev, ...d.products])
+      }
+      if (typeof d.total === 'number') setTotal(d.total)
+    } catch { /* ignore — tombol tetap ada untuk retry */ }
+    setLoadingMore(false)
+  }
+
   // Kategori dinamis dari produk (group by category.name, skip null).
   const kategori = useMemo(() => {
     const map = new Map<string, number>()
-    for (const p of products) {
+    for (const p of allProducts) {
       const k = p.category?.name
       if (!k) continue
       map.set(k, (map.get(k) || 0) + 1)
     }
     return Array.from(map.entries()).map(([name, count]) => ({ id: name, label: name, count }))
-  }, [products])
+  }, [allProducts])
 
   const filtered = useMemo(() => {
     const ql = q.trim().toLowerCase()
-    return products.filter((p) => {
+    return allProducts.filter((p) => {
       const matchKat = activeKat === 'all' || p.category?.name === activeKat
       const matchSearch = !ql || `${p.name} ${p.cpToko ?? ''} ${p.shortDesc ?? ''} ${p.category?.name ?? ''}`.toLowerCase().includes(ql)
       return matchKat && matchSearch
     })
-  }, [products, q, activeKat])
+  }, [allProducts, q, activeKat])
 
   const shareText = `${site.name} — ${site.tagline} | Smart Global Mandiri. Lihat produk di ${landingUrl}`
 
@@ -151,7 +178,7 @@ export function SiteLandingClient({
           <div className="max-w-6xl mx-auto px-4 py-2">
             <div className="flex flex-wrap justify-center gap-2">
               <FilterBtn active={activeKat === 'all'} onClick={() => setActiveKat('all')} theme={site.gradient[0]}>
-                Semua ({products.length})
+                Semua ({allProducts.length})
               </FilterBtn>
               {kategori.map((k) => (
                 <FilterBtn key={k.id} active={activeKat === k.id} onClick={() => setActiveKat(k.id)} theme={site.gradient[0]}>
@@ -300,6 +327,20 @@ export function SiteLandingClient({
                 </div>
               )
             })}
+          </div>
+        )}
+        {/* Load More — tampilkan semua produk (page 2, 3, 4...). Hidden saat filter/search aktif
+            (saat filter, user lihat subset dari produk yg sudah di-load; Load More tetap load semua kategori). */}
+        {activeKat === 'all' && !q.trim() && allProducts.length < total && (
+          <div className="flex justify-center mt-6 mb-2">
+            <button
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold text-white shadow-lg hover:scale-105 transition-transform disabled:opacity-60"
+              style={{ backgroundImage: `linear-gradient(135deg, ${site.gradient[0]}, ${site.gradient[1]})` }}
+            >
+              {loadingMore ? 'Memuat...' : `Tampilkan lebih banyak (${total - allProducts.length} produk lagi)`}
+            </button>
           </div>
         )}
       </main>

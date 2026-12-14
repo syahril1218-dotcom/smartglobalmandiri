@@ -13,6 +13,18 @@
  */
 import type { SubSiteTheme } from '@/lib/sub-sites'
 
+/** Per-site rotation phase — supaya logo tiap site TIDAK sync (CariRuang 0°, OtoHub ~90°,
+ *  Ruang Iklan ~180°). Negative animation-delay = start mid-cycle (8s spin → -2s ≈ 90°, -4s ≈ 180°).
+ *  Efek: logo tiap site di fase berbeda → terkesan putaran elegan & berkelas, bukan seragam. */
+const LOGO_PHASE: Record<string, number> = {
+  cariruang: 0,
+  otohub: -2,
+  ruangiklan: -4,
+}
+function logoPhase(slug: string): number {
+  return LOGO_PHASE[slug] ?? 0
+}
+
 export function SiteLogo3D({
   site,
   size = 56,
@@ -35,7 +47,7 @@ export function SiteLogo3D({
       role="img"
       aria-label={`Logo ${site.name}`}
     >
-      <div className="logo-3d-inner" style={{ width: size, height: size }}>
+      <div className="logo-3d-inner" style={{ width: size, height: size, animationDelay: `${logoPhase(site.slug)}s` }}>
         {/* Front face — monogram + gradient + gloss */}
         <div
           className="logo-3d-face logo-3d-front"

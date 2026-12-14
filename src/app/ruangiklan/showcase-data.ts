@@ -52,7 +52,7 @@ export async function getShowcaseItems(): Promise<ShowcaseItem[]> {
     db.product.findMany({
       where: { isActive: true, categoryId: { in: [1, 9, 64, 73] } },
       orderBy: [{ isPremium: 'desc' }, { isFeatured: 'desc' }, { soldCount: 'desc' }],
-      take: 40,
+      take: 100,
       select: {
         id: true, name: true, slug: true, price: true, originalPrice: true,
         imageUrl: true, categoryId: true, location: true, isFeatured: true, isPremium: true, soldCount: true, viewCount: true, createdAt: true, priceLabel: true,
@@ -61,7 +61,7 @@ export async function getShowcaseItems(): Promise<ShowcaseItem[]> {
     db.iklanProduk.findMany({
       where: { status: 'approved' },
       orderBy: [{ isPremium: 'desc' }, { isFeatured: 'desc' }, { createdAt: 'desc' }],
-      take: 24,
+      take: 100,
       select: {
         id: true, slug: true, namaProduk: true, kategori: true, harga: true, hargaCoret: true,
         gambarUrl: true, cpToko: true, cpNama: true, cpLokasi: true, seoH1: true,
