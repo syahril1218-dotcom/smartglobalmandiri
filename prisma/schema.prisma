@@ -5,8 +5,13 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  // url = transaction pooler (port 6543, pgbouncer=true) — Vercel runtime (serverless-safe).
+  // directUrl = session pooler (port 5432) — prisma db push / migrate (prepared statements OK).
+  // Supabase direct host db.[ref].supabase.co is IPv6-only → Vercel/AWS Lambda (IPv4) can't reach.
+  // Pooler host aws-0-[region].pooler.supabase.com is IPv4 → works from Vercel + sandbox.
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Category {
