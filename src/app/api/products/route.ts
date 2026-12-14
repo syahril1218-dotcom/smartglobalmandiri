@@ -7,6 +7,7 @@ import { safePrice, safeBigIntField, createProductSafe } from '@/lib/safe-price'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
+  try {
   const url = new URL(req.url)
   const search = url.searchParams.get('q') || ''
   const categoryId = url.searchParams.get('category')
@@ -53,6 +54,10 @@ export async function GET(req: NextRequest) {
   ])
 
   return NextResponse.json({ products, total, limit, offset })
+  } catch (e: any) {
+    // Surface DB error (DATABASE_URL missing / connection refused / schema mismatch)
+    return NextResponse.json({ error: e?.message || String(e), code: e?.code }, { status: 500 })
+  }
 }
 
 export async function POST(req: NextRequest) {
