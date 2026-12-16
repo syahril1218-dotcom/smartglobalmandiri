@@ -18,7 +18,7 @@ import { toast } from 'sonner'
 import {
   Globe, Plus, Search, Trash2, Pencil, Loader2, ExternalLink,
   Megaphone, Package, Download, Settings as SettingsIcon, Eye, Clock, Check,
-  KeyRound, Crown, Star,
+  KeyRound, Crown, Star, X, AlertCircle, Edit2, BarChart3, Copy, Tag, Image as ImageIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -40,6 +40,7 @@ interface Product {
   cpNama?: string | null
   cpToko?: string | null
   location?: string | null
+  imageUrl?: string | null
   isFeatured: boolean
   isPremium?: boolean | null
   isActive: boolean
@@ -47,7 +48,7 @@ interface Product {
   soldCount?: number | null
   seoKeywordsList?: string | null
   googleIndexed?: boolean | null
-  category?: { name: string } | null
+  category?: { name: string; slug?: string } | null
 }
 
 interface Category {
@@ -102,6 +103,14 @@ export function AdminMultiSite() {
   const [showForm, setShowForm] = useState(false)
   const [sgmPickerOpen, setSgmPickerOpen] = useState(false)
   const [prefillFromSgm, setPrefillFromSgm] = useState<any>(null)
+
+  // Gallery state (parity Ruang Iklan showcase gallery)
+  const [filter, setFilter] = useState<'all' | 'indexable' | 'base64' | 'none'>('all')
+  const [kat, setKat] = useState('all')
+  const [copyLinkId, setCopyLinkId] = useState<string | null>(null)
+  const [gscCopiedId, setGscCopiedId] = useState<string | null>(null)
+  const [settingsItem, setSettingsItem] = useState<Product | null>(null) // per-card Settings modal
+  const [settingsBusy, setSettingsBusy] = useState<string | null>(null)
 
   const fetchProducts = useCallback(async (slug: string) => {
     setLoading(true)
@@ -242,6 +251,118 @@ export function AdminMultiSite() {
     return s.split(',').map(x => x.trim()).filter(Boolean).length
   }
 
+  // === Per-card actions (parity Ruang Iklan showcase gallery) ===
+  const GSC_PROPERTY = 'https://smartglobalmandiri.com/'
+  const gscUrl = () => `https://search.google.com/search-console?resource_id=${encodeURIComponent(GSC_PROPERTY)}`
+  const publicUrl = (p: Product) => `https://smartglobalmandiri.com/${selected}/${p.slug}`
+
+  // Toggle Featured per-card via PATCH /api/products/[id]
+  const toggleFeatured = async (p: Product) => {
+    setSettingsBusy(`${p.id}-featured`)
+    try {
+      const res = await fetch(`/api/products/${p.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isFeatured: !p.isFeatured }),
+      })
+      if (!res.ok) { const e = await res.json(); toast.error('❌ ' + (e.error || 'Gagal')); return }
+      toast.success(`⭐ Featured ${!p.isFeatured ? 'ON' : 'OFF'} — ${p.name}`)
+      setProducts(prev => prev.map(x => x.id === p.id ? { ...x, isFeatured: !x.isFeatured } : x))
+      if (settingsItem?.id === p.id) setSettingsItem({ ...p, isFeatured: !p.isFeatured })
+    } catch (e: any) { toast.error('❌ ' + e.message) } finally { setSettingsBusy(null) }
+  }
+
+  // Toggle Premium per-card
+  const togglePremium = async (p: Product) => {
+    setSettingsBusy(`${p.id}-premium`)
+    try {
+      const res = await fetch(`/api/products/${p.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isPremium: !p.isPremium }),
+      })
+      if (!res.ok) { const e = await res.json(); toast.error('❌ ' + (e.error || 'Gagal')); return }
+      toast.success(`👑 Premium ${!p.isPremium ? 'ON' : 'OFF'} — ${p.name}`)
+      setProducts(prev => prev.map(x => x.id === p.id ? { ...x, isPremium: !x.isPremium } : x))
+      if (settingsItem?.id === p.id) setSettingsItem({ ...p, isPremium: !p.isPremium })
+    } catch (e: any) { toast.error('❌ ' + e.message) } finally { setSettingsBusy(null) }
+  }
+
+  // Toggle Active (Tampil) per-card
+  const toggleActive = async (p: Product) => {
+    setSettingsBusy(`${p.id}-active`)
+    try {
+      const res = await fetch(`/api/products/${p.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !p.isActive }),
+      })
+      if (!res.ok) { const e = await res.json(); toast.error('❌ ' + (e.error || 'Gagal')); return }
+      toast.success(`✅ ${!p.isActive ? 'Tampil' : 'Sembunyi'} — ${p.name}`)
+      setProducts(prev => prev.map(x => x.id === p.id ? { ...x, isActive: !x.isActive } : x))
+      if (settingsItem?.id === p.id) setSettingsItem({ ...p, isActive: !p.isActive })
+    } catch (e: any) { toast.error('❌ ' + e.message) } finally { setSettingsBusy(null) }
+  }
+
+  // Copy link produk ke clipboard (untuk submit ke GSC manual)
+  const copyLink = async (p: Product) => {
+    try { await navigator.clipboard.writeText(publicUrl(p)) } catch {}
+    setCopyLinkId(p.id); setTimeout(() => setCopyLinkId(null), 2000)
+    toast.success('🔗 Link disalin: ' + publicUrl(p))
+  }
+
+  // GSC inspect — copy URL + buka GSC
+  const gscInspect = async (p: Product) => {
+    try { await navigator.clipboard.writeText(publicUrl(p)) } catch {}
+    window.open(gscUrl(), '_blank', 'noopener,noreferrer')
+    setGscCopiedId(p.id); setTimeout(() => setGscCopiedId(null), 2000)
+  }
+
+  // Auto-detect rank Google untuk 1 produk
+  const autoDetectRank = async (p: Product) => {
+    setAutoDetecting(p.id)
+    try {
+      const res = await fetch('/api/ruangiklan/rank-tracking', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'check', productId: p.id, productUrl: publicUrl(p), namaProduk: p.name }),
+      })
+      const d = await res.json()
+      if (!res.ok) { toast.error('❌ ' + (d.error || 'Gagal')); return }
+      const status = d.indexed === true ? `✅ Terindeks Google${d.rank ? ` (rank ~#${d.rank})` : ''}` :
+                     d.indexed === false ? '⚠️ Belum terindeks (cek lagi dalam 1-7 hari via sitemap)' :
+                     '⚠️ Tidak bisa ditentukan (Google block) — cek manual via GSC'
+      toast.success(`${p.name}\n${status}`)
+      setProducts(prev => prev.map(x => x.id === p.id ? { ...x, googleIndexed: d.indexed } : x))
+    } catch (e: any) { toast.error('❌ ' + e.message) } finally { setAutoDetecting(null) }
+  }
+
+  // Image type detection (url vs base64 vs none) — parity showcase gallery
+  const imageType = (p: Product): 'url' | 'base64' | 'none' => {
+    if (!p.imageUrl) return 'none'
+    if (p.imageUrl.startsWith('data:')) return 'base64'
+    return 'url'
+  }
+  const isIndexable = (p: Product) => imageType(p) === 'url'
+
+  // Summary stats (parity GSC info banner)
+  const summary = {
+    total: filtered.length,
+    indexable: filtered.filter(p => isIndexable(p)).length,
+    base64: filtered.filter(p => imageType(p) === 'base64').length,
+    none: filtered.filter(p => imageType(p) === 'none').length,
+    premium: filtered.filter(p => p.isPremium).length,
+    featured: filtered.filter(p => p.isFeatured && !p.isPremium).length,
+    gratis: filtered.filter(p => !p.isFeatured && !p.isPremium).length,
+  }
+
+  // Filtered list with gallery filters applied (parity showcase gallery)
+  const galleryFiltered = filtered.filter(p => {
+    if (filter === 'indexable' && !isIndexable(p)) return false
+    if (filter === 'base64' && imageType(p) !== 'base64') return false
+    if (filter === 'none' && imageType(p) !== 'none') return false
+    if (kat !== 'all' && p.category?.slug !== kat && p.category?.name?.toLowerCase() !== kat) return false
+    return true
+  })
+
+  const rupiah = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n)
+
   return (
     <div className="space-y-4">
       {/* Site switcher */}
@@ -308,7 +429,7 @@ export function AdminMultiSite() {
           <button onClick={() => setShowKeywords(v => !v)} className={`font-bold px-3 py-2 rounded-lg text-sm flex items-center gap-1.5 border ${showKeywords ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400'}`} title="Tampilkan/sembunyikan daftar keyword SEO per produk">
             <KeyRound className="h-4 w-4" /> {showKeywords ? 'Hide All Keywords' : 'Show All Keywords'}
           </button>
-          <button onClick={() => setShowSettings(v => !v)} className={`font-bold px-3 py-2 rounded-lg text-sm flex items-center gap-1.5 border ${showSettings ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400'}`} title="Bulk ON/OFF semua fitur + manajemen kategori">
+          <button onClick={() => setShowSettings(true)} className="bg-gray-800 hover:bg-gray-900 text-white font-bold px-3 py-2 rounded-lg text-sm flex items-center gap-1.5" title="Pengaturan — bulk ON/OFF semua fitur + manajemen kategori">
             <SettingsIcon className="h-4 w-4" /> Settings
           </button>
         </div>
@@ -321,104 +442,177 @@ export function AdminMultiSite() {
           </div>
         )}
 
-        {/* === Settings panel (parity Ruang Iklan: bulk + kategori) === */}
-        {showSettings && (
-          <div className="p-4 border-b border-gray-200 bg-gray-50 space-y-4">
-            {/* Bulk ON/OFF */}
-            <div>
-              <div className="font-bold text-sm mb-2">⚙️ Bulk ON/OFF untuk SEMUA produk {site.name}</div>
-              <div className="flex flex-wrap gap-2">
-                {([['isFeatured', 'Featured'], ['isPremium', 'Premium'], ['isActive', 'Tampil/Aktif']] as const).map(([f, lbl]) => (
-                  <div key={f} className="flex items-center gap-1 bg-white rounded-lg border border-gray-200 px-2 py-1">
-                    <span className="text-xs font-semibold text-gray-700 mr-1">{lbl}</span>
-                    <button onClick={() => handleBulkSetting(f, true)} disabled={!!bulkLoading} className="text-[10px] font-bold px-2 py-1 rounded bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">ON</button>
-                    <button onClick={() => handleBulkSetting(f, false)} disabled={!!bulkLoading} className="text-[10px] font-bold px-2 py-1 rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">OFF</button>
-                  </div>
-                ))}
-              </div>
+        {/* === GSC Info Banner (parity Ruang Iklan showcase gallery) === */}
+        <div className="bg-amber-50 border-b border-amber-200 p-3 text-xs">
+          <div className="font-bold text-amber-900 mb-2 flex items-center gap-1">
+            <AlertCircle className="h-4 w-4" /> Inspeksi Google Search Console — Indexability Gambar {site.name}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="bg-white rounded-lg p-2">
+              <div className="text-base font-black text-gray-900">{summary.total}</div>
+              <div className="text-[10px] text-gray-500">Total Gambar</div>
             </div>
-
-            {/* Manajemen Kategori — tambah / hapus (per-site, siteId=selected) */}
-            <div>
-              <div className="font-bold text-sm mb-2">🏷️ Kategori {site.name} (tambah / hapus)</div>
-              <div className="flex items-center gap-2 mb-2">
-                <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addCat() }} placeholder="Nama kategori baru…" className="flex-1 text-xs border rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-gray-900" />
-                <button onClick={addCat} disabled={catBusy || !newCat.trim()} className="bg-gray-900 hover:bg-black text-white text-xs font-bold px-3 py-1.5 rounded-lg disabled:opacity-50 whitespace-nowrap">{catBusy ? <Loader2 className="h-3 w-3 animate-spin inline" /> : '+ Tambah'}</button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {cats.length === 0 ? (
-                  <span className="text-[11px] text-gray-400">Belum ada kategori untuk {site.name}. Tambah di atas.</span>
-                ) : cats.map((c) => (
-                  <span key={c.id} className="inline-flex items-center gap-1 bg-white border border-gray-200 rounded-full px-2.5 py-1 text-xs">
-                    {c.name}
-                    <button onClick={() => delCat(c.id, c.name)} disabled={catBusy} className="text-red-600 hover:text-red-800 font-bold disabled:opacity-50">×</button>
-                  </span>
-                ))}
-              </div>
-              <p className="text-[10px] text-gray-500 mt-1.5">Hapus = sembunyikan (soft delete). Kategori {site.name} dipakai produk via field categoryId + siteId={selected}.</p>
+            <div className="bg-white rounded-lg p-2">
+              <div className="text-base font-black text-green-600">{summary.indexable}</div>
+              <div className="text-[10px] text-gray-500">✅ Indexable URL</div>
+            </div>
+            <div className="bg-white rounded-lg p-2">
+              <div className="text-base font-black text-red-600">{summary.base64}</div>
+              <div className="text-[10px] text-gray-500">⚠️ Base64 (tidak terindex)</div>
+            </div>
+            <div className="bg-white rounded-lg p-2">
+              <div className="text-base font-black text-gray-400">{summary.none}</div>
+              <div className="text-[10px] text-gray-500">Tanpa gambar</div>
             </div>
           </div>
-        )}
+          <p className="mt-2 text-amber-800 leading-relaxed">
+            Google <strong>tidak bisa meng-crawl</strong> gambar base64 (<code>data: URI</code>) — gambar itu tidak akan muncul di Google Images maupun Search Console. Ubah menjadi URL (upload ke host) supaya terindex.
+            {summary.base64 === 0 && <span className="ml-1 text-green-700 font-semibold">✅ Saat ini 0 base64 — bukan penyebab GSC inspect gagal.</span>}
+            <span className="ml-1">Susunan tier: 👑 {summary.premium} Premium · ⭐ {summary.featured} Featured · {summary.gratis} Gratis.</span>
+          </p>
+          <p className="mt-1 text-[11px] text-amber-800 leading-relaxed">
+            <strong>Cara inspect di GSC:</strong> klik <strong>GSC</strong> di kartu produk → URL halaman tersalin otomatis → GSC terbuka pada properti <code>smartglobalmandiri.com</code> → paste di kotak <em>&quot;Inspect any URL&quot;</em> → <em>Inspect</em>.
+          </p>
+        </div>
 
-        {/* === Product table + keyword expandable === */}
+        {/* === Filter bar (parity showcase gallery) === */}
+        <div className="flex flex-wrap gap-2 items-center p-3 border-b border-gray-200">
+          <select value={filter} onChange={e => setFilter(e.target.value as any)} className="px-3 py-1.5 rounded-lg border border-gray-300 text-xs">
+            <option value="all">Semua Gambar ({filtered.length})</option>
+            <option value="indexable">✅ Indexable ({filtered.filter(p => isIndexable(p)).length})</option>
+            <option value="base64">⚠️ Base64 ({filtered.filter(p => imageType(p) === 'base64').length})</option>
+            <option value="none">Tanpa gambar ({filtered.filter(p => imageType(p) === 'none').length})</option>
+          </select>
+          <select value={kat} onChange={e => setKat(e.target.value)} className="px-3 py-1.5 rounded-lg border border-gray-300 text-xs">
+            <option value="all">Semua Kategori</option>
+            {cats.map(c => (
+              <option key={c.id} value={c.slug}>{c.name}</option>
+            ))}
+          </select>
+          <button onClick={() => fetchProducts(selected)} className="ml-auto text-xs bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-lg flex items-center gap-1">
+            <Search className="h-3 w-3" /> Refresh
+          </button>
+        </div>
+
+        {/* === Gallery cards (parity Ruang Iklan showcase gallery) === */}
         <div className="p-4">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="font-bold text-sm text-gray-900">Produk {site.name} <span className="text-gray-400 font-normal">({filtered.length})</span></h3>
+            <h3 className="font-bold text-sm text-gray-900">Produk {site.name} <span className="text-gray-400 font-normal">({galleryFiltered.length})</span></h3>
           </div>
 
           {loading ? (
             <div className="py-8 text-center text-gray-400"><Loader2 className="h-5 w-5 animate-spin inline" /></div>
-          ) : filtered.length === 0 ? (
+          ) : galleryFiltered.length === 0 ? (
             <div className="py-8 text-center text-sm text-gray-400">Belum ada produk di {site.name}. Klik <strong>Tambah Iklan</strong> atau <strong>Tambah dari SGM</strong>.</div>
           ) : (
-            <div className="overflow-x-auto -mx-4 px-4">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-[11px] text-gray-500 border-b border-gray-200">
-                    <th className="py-2 pr-3">Produk</th>
-                    <th className="py-2 pr-3">Harga</th>
-                    <th className="py-2 pr-3 hidden sm:table-cell">CP WA</th>
-                    <th className="py-2 pr-3 hidden md:table-cell">View</th>
-                    <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3 hidden lg:table-cell">Google</th>
-                    <th className="py-2"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((p) => (
-                    <tr key={p.id} className="border-b border-gray-100 align-top">
-                      <td className="py-2 pr-3">
-                        <div className="font-medium text-gray-900 line-clamp-1 flex items-center gap-1">
-                          {p.isPremium ? <Crown className="h-3 w-3 text-yellow-500 shrink-0" /> : p.isFeatured ? <Star className="h-3 w-3 text-amber-400 shrink-0" /> : null}
-                          {p.name}
-                        </div>
-                        {p.category?.name && <div className="text-[10px] text-gray-400">{p.category.name}</div>}
-                        {p.cpToko && <div className="text-[10px] text-gray-400">{p.cpToko}</div>}
-                        {/* Keyword expandable (Show All Keywords) */}
-                        {showKeywords && p.seoKeywordsList && (
-                          <div className="mt-1 max-h-20 overflow-y-auto text-[10px] text-gray-500 leading-relaxed border border-gray-100 rounded p-1.5 bg-gray-50">
-                            <span className="font-semibold text-gray-600">{kwCount(p)} keyword:</span> {p.seoKeywordsList.slice(0, 800)}{p.seoKeywordsList.length > 800 ? '…' : ''}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2 pr-3 font-semibold" style={{ color: site.gradient[0] }}>{priceText(p)}</td>
-                      <td className="py-2 pr-3 hidden sm:table-cell text-xs text-gray-600">{p.cpWhatsapp || '—'}</td>
-                      <td className="py-2 pr-3 hidden md:table-cell text-xs text-gray-500">{p.viewCount ?? 0}</td>
-                      <td className="py-2 pr-3">{p.isActive ? <Badge variant="secondary" className="text-[10px]">Aktif</Badge> : <Badge variant="outline" className="text-[10px]">Draft</Badge>}</td>
-                      <td className="py-2 pr-3 hidden lg:table-cell text-xs">
-                        {p.googleIndexed === true ? <span className="text-green-600 font-semibold">✓ Terindeks</span> : p.googleIndexed === false ? <span className="text-red-500">✗ Belum</span> : <span className="text-gray-400">—</span>}
-                      </td>
-                      <td className="py-2">
-                        <div className="flex items-center gap-1">
-                          <button onClick={() => openEdit(p)} className="p-1.5 hover:bg-blue-50 rounded text-blue-500" title="Edit produk"><Pencil className="h-3.5 w-3.5" /></button>
-                          <a href={`https://smartglobalmandiri.com/${selected}/${p.slug}`} target="_blank" rel="noopener noreferrer" className="p-1.5 hover:bg-gray-100 rounded text-gray-500"><ExternalLink className="h-3.5 w-3.5" /></a>
-                          <button onClick={() => handleDelete(p.id, p.name)} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 className="h-3.5 w-3.5" /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              {galleryFiltered.map(p => {
+                const it = imageType(p)
+                const idx = isIndexable(p)
+                return (
+                <div key={p.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col">
+                  {/* Image + badges */}
+                  <div className="relative bg-gray-50" style={{ height: '120px' }}>
+                    {p.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.imageUrl} alt={p.name} className="w-full h-full object-contain" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-gray-300">
+                        <ImageIcon className="h-8 w-8" />
+                      </div>
+                    )}
+                    {/* Source badge (top-right) */}
+                    <span className="absolute top-1 right-1 text-[8px] font-bold px-1.5 py-0.5 rounded text-white bg-indigo-600">
+                      SELLER
+                    </span>
+                    {/* Tier badge (top-left) */}
+                    {p.isPremium ? (
+                      <span className="absolute top-1 left-1 text-[8px] font-bold px-1.5 py-0.5 rounded bg-gradient-to-r from-yellow-500 to-orange-500 text-white flex items-center gap-0.5">
+                        <Crown className="h-2.5 w-2.5" />PREMIUM
+                      </span>
+                    ) : p.isFeatured ? (
+                      <span className="absolute top-1 left-1 text-[8px] font-bold px-1.5 py-0.5 rounded bg-yellow-400 text-yellow-900 flex items-center gap-0.5">
+                        <Star className="h-2.5 w-2.5" />FEATURED
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {/* Card body */}
+                  <div className="p-2 flex flex-col flex-1">
+                    <h4 className="text-[11px] font-bold text-gray-800 line-clamp-2 min-h-[1.6rem] leading-tight">{p.name}</h4>
+                    <div className="text-[10px] font-bold mt-0.5" style={{ color: site.gradient[0] }}>{priceText(p)}</div>
+                    <div className="text-[9px] text-gray-400 truncate flex items-center gap-0.5">
+                      <Tag className="h-2 w-2 flex-shrink-0" /> {p.cpToko || p.cpNama || site.name}
+                    </div>
+
+                    {/* Views + sold */}
+                    <div className="text-[9px] text-gray-500 mt-0.5 flex items-center gap-2">
+                      <span className="flex items-center gap-0.5" title="Jumlah views produk">
+                        <Eye className="h-2.5 w-2.5" /> {(p.viewCount ?? 0).toLocaleString('id-ID')} views
+                      </span>
+                      {(p.soldCount ?? 0) > 0 && (
+                        <span className="flex items-center gap-0.5" title="Jumlah terjual">
+                          🛒 {(p.soldCount ?? 0).toLocaleString('id-ID')} terjual
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Keyword expandable (Show All Keywords) */}
+                    {showKeywords && p.seoKeywordsList && (
+                      <div className="mt-1 max-h-16 overflow-y-auto text-[9px] text-gray-500 leading-relaxed border border-gray-100 rounded p-1 bg-gray-50">
+                        <span className="font-semibold text-gray-600">{kwCount(p)} keyword:</span> {p.seoKeywordsList.slice(0, 300)}{p.seoKeywordsList.length > 300 ? '…' : ''}
+                      </div>
+                    )}
+
+                    {/* SEO indexability badge */}
+                    <div className={`mt-1 text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${idx ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                      {idx ? <Check className="h-2.5 w-2.5" /> : <AlertCircle className="h-2.5 w-2.5" />}
+                      {idx ? 'Indexable' : it === 'base64' ? 'Base64 — tidak terindex' : 'Tanpa gambar'}
+                    </div>
+
+                    {/* GSC inspect actions */}
+                    <div className="mt-1 flex items-center gap-2 text-[9px]">
+                      <a href={publicUrl(p)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-0.5" title={publicUrl(p)}>
+                        <ExternalLink className="h-2.5 w-2.5" /> Buka
+                      </a>
+                      <button onClick={() => gscInspect(p)} className="ml-auto text-indigo-600 hover:underline flex items-center gap-0.5" title="Copy URL halaman → buka GSC → paste di 'Inspect any URL'">
+                        <Search className="h-2.5 w-2.5" /> {gscCopiedId === p.id ? 'URL disalin!' : 'GSC'}
+                      </button>
+                    </div>
+
+                    {/* === CRUD actions (parity showcase gallery) === */}
+                    <div className="mt-1.5 pt-1.5 border-t border-gray-100 flex flex-wrap items-center gap-1">
+                      <button onClick={() => openEdit(p)} className="text-[9px] bg-indigo-600 text-white font-bold px-1.5 py-0.5 rounded hover:bg-indigo-700 flex items-center gap-0.5" title="Edit SEO & data lengkap">
+                        <Edit2 className="h-2.5 w-2.5" /> Edit
+                      </button>
+                      <button onClick={() => handleDelete(p.id, p.name)} className="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded hover:bg-red-200 flex items-center gap-0.5" title="Hapus produk permanen">
+                        <Trash2 className="h-2.5 w-2.5" /> Hapus
+                      </button>
+                      <button onClick={() => autoDetectRank(p)} disabled={autoDetecting === p.id} className="text-[9px] bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded hover:bg-emerald-700 flex items-center gap-0.5 disabled:opacity-50" title="Auto-Detect index & rank Google untuk produk ini">
+                        {autoDetecting === p.id ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Search className="h-2.5 w-2.5" />} Auto
+                      </button>
+                      <button onClick={() => copyLink(p)} className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${copyLinkId === p.id ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`} title="Copy link produk untuk submit ke GSC">
+                        <Copy className="h-2.5 w-2.5" /> {copyLinkId === p.id ? 'Tersalin!' : 'Copy Link'}
+                      </button>
+                      <button onClick={() => setSettingsItem(p)} className="text-[9px] bg-gray-800 text-white font-bold px-1.5 py-0.5 rounded hover:bg-gray-900 flex items-center gap-0.5" title="Settings — ON/OFF Featured/Premium/Active + semua fitur edit produk">
+                        <SettingsIcon className="h-2.5 w-2.5" /> Settings
+                      </button>
+                    </div>
+
+                    {/* Status badges */}
+                    <div className="mt-1 flex items-center gap-1 flex-wrap">
+                      {p.isActive ? (
+                        <span className="text-[9px] bg-green-100 text-green-700 font-bold px-1.5 py-0.5 rounded">✓ Aktif</span>
+                      ) : (
+                        <span className="text-[9px] bg-gray-100 text-gray-500 font-bold px-1.5 py-0.5 rounded">Draft</span>
+                      )}
+                      {p.googleIndexed === true && <span className="text-[9px] text-green-600 font-semibold">✓ Terindeks</span>}
+                      {p.googleIndexed === false && <span className="text-[9px] text-red-500 font-semibold">✗ Belum</span>}
+                    </div>
+                  </div>
+                </div>
+                )
+              })}
             </div>
           )}
         </div>
@@ -427,6 +621,171 @@ export function AdminMultiSite() {
       <p className="text-[11px] text-gray-400 flex items-center gap-1.5">
         <Globe className="h-3.5 w-3.5" /> Site branding dari DB Site table (dinamis) → fallback registry <code className="text-gray-600">sub-sites.ts</code>. Kategori & produk per-site (siteId={selected}).
       </p>
+
+      {/* === Settings MODAL (parity Ruang Iklan — bukan inline panel) === */}
+      {showSettings && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setShowSettings(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b">
+              <h2 className="font-black text-base flex items-center gap-2"><SettingsIcon className="h-4 w-4" /> Pengaturan {site.name}</h2>
+              <button onClick={() => setShowSettings(false)} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="p-4 space-y-4">
+              <p className="text-[11px] text-gray-600 bg-gray-50 rounded-lg p-2.5 leading-relaxed">
+                Bulk <strong>ON/OFF SEMUA produk</strong> di {site.name}. Tiap aksi update tabel produk sekaligus + sync paket tier (Premium &gt; Featured &gt; Gratis). Konfirmasi sebelum eksekusi.
+              </p>
+
+              {/* Ringkasan state */}
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-[11px] text-gray-700 grid grid-cols-2 gap-y-1 gap-x-2">
+                <div>Total produk: <strong className="text-gray-900">{products.length}</strong></div>
+                <div>Approved (tampil): <strong className="text-green-700">{approved}</strong></div>
+                <div>⭐ Featured: <strong className="text-pink-700">{products.filter(p => p.isFeatured).length}</strong></div>
+                <div>👑 Premium: <strong className="text-orange-700">{products.filter(p => p.isPremium).length}</strong></div>
+              </div>
+
+              {/* Featured bulk */}
+              <div className="border border-pink-200 rounded-xl p-3">
+                <div className="flex items-center gap-2 mb-2"><Star className="h-4 w-4 text-pink-600" /><span className="font-bold text-sm">⭐ Featured — semua produk</span></div>
+                <div className="flex gap-2">
+                  <button onClick={() => handleBulkSetting('isFeatured', true)} disabled={!!bulkLoading} className="flex-1 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold py-2 rounded-lg disabled:opacity-50">{bulkLoading === 'isFeatured-true' ? <Loader2 className="h-3 w-3 animate-spin inline" /> : 'ON semua'}</button>
+                  <button onClick={() => handleBulkSetting('isFeatured', false)} disabled={!!bulkLoading} className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold py-2 rounded-lg disabled:opacity-50">{bulkLoading === 'isFeatured-false' ? <Loader2 className="h-3 w-3 animate-spin inline" /> : 'OFF semua'}</button>
+                </div>
+              </div>
+
+              {/* Premium bulk */}
+              <div className="border border-orange-200 rounded-xl p-3">
+                <div className="flex items-center gap-2 mb-2"><Crown className="h-4 w-4 text-orange-600" /><span className="font-bold text-sm">👑 Premium — semua produk</span></div>
+                <div className="flex gap-2">
+                  <button onClick={() => handleBulkSetting('isPremium', true)} disabled={!!bulkLoading} className="flex-1 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold py-2 rounded-lg disabled:opacity-50">{bulkLoading === 'isPremium-true' ? <Loader2 className="h-3 w-3 animate-spin inline" /> : 'ON semua'}</button>
+                  <button onClick={() => handleBulkSetting('isPremium', false)} disabled={!!bulkLoading} className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold py-2 rounded-lg disabled:opacity-50">{bulkLoading === 'isPremium-false' ? <Loader2 className="h-3 w-3 animate-spin inline" /> : 'OFF semua'}</button>
+                </div>
+              </div>
+
+              {/* Active bulk */}
+              <div className="border border-green-200 rounded-xl p-3">
+                <div className="flex items-center gap-2 mb-2"><Check className="h-4 w-4 text-green-600" /><span className="font-bold text-sm">✅ Tampil/Aktif — semua produk</span></div>
+                <div className="flex gap-2">
+                  <button onClick={() => handleBulkSetting('isActive', true)} disabled={!!bulkLoading} className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2 rounded-lg disabled:opacity-50">{bulkLoading === 'isActive-true' ? <Loader2 className="h-3 w-3 animate-spin inline" /> : 'ON semua'}</button>
+                  <button onClick={() => handleBulkSetting('isActive', false)} disabled={!!bulkLoading} className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold py-2 rounded-lg disabled:opacity-50">{bulkLoading === 'isActive-false' ? <Loader2 className="h-3 w-3 animate-spin inline" /> : 'OFF semua'}</button>
+                </div>
+                <p className="text-[10px] text-gray-500 mt-1.5">OFF = sembunyikan semua produk dari {site.name} &amp; storefront (hati-hati).</p>
+              </div>
+
+              {/* Manajemen Kategori */}
+              <div className="border border-gray-200 rounded-xl p-3">
+                <div className="font-bold text-sm mb-2">🏷️ Kategori {site.name} (tambah / hapus)</div>
+                <div className="flex gap-2 mb-2">
+                  <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addCat() }} placeholder="Nama kategori baru…" className="flex-1 text-xs border rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-gray-900" />
+                  <button onClick={addCat} disabled={catBusy || !newCat.trim()} className="bg-gray-900 hover:bg-black text-white text-xs font-bold px-3 py-1.5 rounded-lg disabled:opacity-50 whitespace-nowrap">{catBusy ? <Loader2 className="h-3 w-3 animate-spin inline" /> : '+ Tambah'}</button>
+                </div>
+                <div className="space-y-1 max-h-32 overflow-y-auto">
+                  {cats.length === 0 && <div className="text-[10px] text-gray-400 py-1">Belum ada kategori untuk {site.name}.</div>}
+                  {cats.map(c => (
+                    <div key={c.id} className="flex items-center justify-between bg-gray-50 rounded px-2 py-1">
+                      <span className="text-[11px] truncate">{c.name}</span>
+                      <button onClick={() => delCat(c.id, c.name)} disabled={catBusy} className="text-red-600 hover:text-red-800 text-[10px] font-bold disabled:opacity-50 ml-2">Hapus</button>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[10px] text-gray-500 mt-1.5">Hapus = sembunyikan (soft delete). Kategori {site.name} dipakai produk via field categoryId + siteId={selected}.</p>
+              </div>
+
+              <button onClick={() => setShowSettings(false)} className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 rounded-lg text-sm">Tutup</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === Per-card Settings MODAL (parity showcase gallery) === */}
+      {settingsItem && (
+        <div className="fixed inset-0 bg-black/50 z-[55] flex items-center justify-center p-4" onClick={() => setSettingsItem(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b">
+              <h2 className="font-black text-base flex items-center gap-2"><SettingsIcon className="h-4 w-4" /> Settings Produk</h2>
+              <button onClick={() => setSettingsItem(null)} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="p-4 space-y-3">
+              {/* Product preview */}
+              <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-2.5">
+                <div className="w-12 h-12 rounded bg-white border border-gray-200 overflow-hidden flex items-center justify-center flex-shrink-0">
+                  {settingsItem.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={settingsItem.imageUrl} alt="" className="w-full h-full object-contain" />
+                  ) : (
+                    <ImageIcon className="h-6 w-6 text-gray-300" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-gray-900 line-clamp-1">{settingsItem.name}</div>
+                  <div className="text-[11px] text-gray-500">{priceText(settingsItem)}</div>
+                </div>
+              </div>
+
+              {/* Toggle Featured */}
+              <div className="border border-pink-200 rounded-xl p-3">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2"><Star className="h-4 w-4 text-pink-600" /><span className="font-bold text-sm">⭐ Featured</span></div>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded ${settingsItem.isFeatured ? 'bg-pink-100 text-pink-700' : 'bg-gray-100 text-gray-500'}`}>{settingsItem.isFeatured ? 'ON' : 'OFF'}</span>
+                </div>
+                <button onClick={() => toggleFeatured(settingsItem)} disabled={!!settingsBusy} className="w-full bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold py-2 rounded-lg disabled:opacity-50">
+                  {settingsBusy === `${settingsItem.id}-featured` ? <Loader2 className="h-3 w-3 animate-spin inline" /> : `Toggle ${settingsItem.isFeatured ? 'OFF' : 'ON'}`}
+                </button>
+              </div>
+
+              {/* Toggle Premium */}
+              <div className="border border-orange-200 rounded-xl p-3">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2"><Crown className="h-4 w-4 text-orange-600" /><span className="font-bold text-sm">👑 Premium</span></div>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded ${settingsItem.isPremium ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-500'}`}>{settingsItem.isPremium ? 'ON' : 'OFF'}</span>
+                </div>
+                <button onClick={() => togglePremium(settingsItem)} disabled={!!settingsBusy} className="w-full bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold py-2 rounded-lg disabled:opacity-50">
+                  {settingsBusy === `${settingsItem.id}-premium` ? <Loader2 className="h-3 w-3 animate-spin inline" /> : `Toggle ${settingsItem.isPremium ? 'OFF' : 'ON'}`}
+                </button>
+              </div>
+
+              {/* Toggle Active */}
+              <div className="border border-green-200 rounded-xl p-3">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2"><Check className="h-4 w-4 text-green-600" /><span className="font-bold text-sm">✅ Tampil/Aktif</span></div>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded ${settingsItem.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{settingsItem.isActive ? 'Aktif' : 'Draft'}</span>
+                </div>
+                <button onClick={() => toggleActive(settingsItem)} disabled={!!settingsBusy} className="w-full bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-2 rounded-lg disabled:opacity-50">
+                  {settingsBusy === `${settingsItem.id}-active` ? <Loader2 className="h-3 w-3 animate-spin inline" /> : `Toggle ${settingsItem.isActive ? 'Sembunyikan' : 'Tampilkan'}`}
+                </button>
+              </div>
+
+              {/* Quick actions */}
+              <div className="border border-gray-200 rounded-xl p-3 space-y-2">
+                <div className="font-bold text-sm mb-1">Quick Actions</div>
+                <button onClick={() => { openEdit(settingsItem); setSettingsItem(null) }} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1">
+                  <Edit2 className="h-3 w-3" /> Edit Produk Lengkap
+                </button>
+                <button onClick={() => { autoDetectRank(settingsItem) }} disabled={!!autoDetecting} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1 disabled:opacity-50">
+                  {autoDetecting === settingsItem.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Search className="h-3 w-3" />} Auto-Detect Rank Google
+                </button>
+                <button onClick={() => copyLink(settingsItem)} className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1">
+                  <Copy className="h-3 w-3" /> {copyLinkId === settingsItem.id ? 'Link Tersalin!' : 'Copy Link Produk'}
+                </button>
+                <a href={publicUrl(settingsItem)} target="_blank" rel="noopener noreferrer" className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1">
+                  <ExternalLink className="h-3 w-3" /> Lihat Publik
+                </a>
+                <button onClick={() => gscInspect(settingsItem)} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1">
+                  <Search className="h-3 w-3" /> Inspect di GSC
+                </button>
+              </div>
+
+              {/* Hapus */}
+              <div className="border border-red-200 rounded-xl p-3">
+                <button onClick={() => { handleDelete(settingsItem.id, settingsItem.name); setSettingsItem(null) }} className="w-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1">
+                  <Trash2 className="h-3 w-3" /> Hapus Produk Permanen
+                </button>
+              </div>
+
+              <button onClick={() => setSettingsItem(null)} className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 rounded-lg text-sm">Tutup</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* EditFormModal — unified 5-section form (sama dgn Ruang Iklan). siteSlug=selected → kategori per-site + CRUD. */}
       {showForm && (
