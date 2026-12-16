@@ -226,12 +226,12 @@ export default function RuangIklanClient({ items }: { items: ShowcaseItem[] }) {
                     )}
                   </div>
                   {item.lokasi && (
-                    <div className="flex items-center gap-0.5 text-[10px] text-gray-400 mt-0.5 pr-12">
+                    <div className="flex items-center gap-0.5 text-[10px] text-gray-400 mt-0.5 pl-12 pr-12">
                       <MapPin className="h-2.5 w-2.5" /> <span className="truncate">{item.lokasi.split(',')[0]}</span>
                     </div>
                   )}
                   {/* Views / engagement — iklan: viewCount real · sgm: soldCount real · dummy: Contoh */}
-                  <div className="flex items-center gap-0.5 text-[9px] text-gray-400 mt-0.5 pr-12">
+                  <div className="flex items-center gap-0.5 text-[9px] text-gray-400 mt-0.5 pl-12 pr-12">
                     {item.views != null ? (
                       <><Eye className="h-2.5 w-2.5" /> {fmtCount(item.views)} dilihat</>
                     ) : item.sold != null ? (

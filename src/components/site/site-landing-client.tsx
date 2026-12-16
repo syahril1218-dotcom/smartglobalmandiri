@@ -11,17 +11,18 @@
  */
 import { useState, useMemo, useEffect } from 'react'
 import {
-  MessageCircle, MapPin, Search, Star, Crown, Eye, ShoppingBag,
+  MapPin, Search, Star, Crown, Eye, ShoppingBag,
   Megaphone, Package, ArrowRight, Tag, BadgeCheck,
 } from 'lucide-react'
 import Link from 'next/link'
 import type { SubSiteTheme } from '@/lib/sub-sites'
 import { waMeLink, PUBLIC_BASE_URL } from '@/lib/sub-sites'
-import { waSiteText, ADMIN_WA } from '@/lib/wa-message'
+import { ADMIN_WA } from '@/lib/wa-message'
 import { formatIDR } from '@/lib/format'
 import { CardShare } from '@/components/card-share'
 import { PageShareBar } from '@/components/share-links'
 import { SiteLogo3D } from './site-logo-3d'
+import { KndButton } from '@/components/shared/knd-button'
 
 export interface SiteProductClient {
   id: string
@@ -150,8 +151,9 @@ export function SiteLandingClient({
           <div className="absolute bottom-3 right-8 w-64 h-64 rounded-full blur-3xl" style={{ background: site.gradient[1] }} />
         </div>
         <div className="relative max-w-6xl mx-auto px-4 py-4 sm:py-6 flex flex-col sm:flex-row items-center gap-5">
-          {/* Logo 3D berputar 360° (kiri→kanan) */}
-          <SiteLogo3D site={site} size={88} className="shrink-0 drop-shadow-2xl" />
+          {/* Logo 3D berputar 360° (kiri→kanan) — opposite: 180° out-of-phase dgn header logo
+              (saat logo atas tampil monogram, logo bawah tampil nama site, begitu sebaliknya). */}
+          <SiteLogo3D site={site} size={88} opposite className="shrink-0 drop-shadow-2xl" />
           <div className="text-center sm:text-left flex-1">
             <h1 className="text-2xl sm:text-4xl font-black tracking-tight mb-1 drop-shadow">{site.name}</h1>
             <p className="text-xs sm:text-sm text-white/85 mb-3 max-w-2xl">{site.tagline}</p>
@@ -230,8 +232,6 @@ export function SiteLandingClient({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3">
             {filtered.map((p) => {
               const disc = p.originalPrice && p.originalPrice > p.price ? Math.round((1 - p.price / p.originalPrice) * 100) : 0
-              const waText = waSiteText(site.slug, p.name, p.slug)
-              const waTarget = p.cpWhatsapp || ADMIN_WA
               const toko = p.cpToko || site.name
               const link = `/${site.slug}/${p.slug}`
               return (
@@ -292,12 +292,12 @@ export function SiteLandingClient({
                         {disc > 0 && <span className="text-gray-400 text-[10px] line-through">{formatIDR(p.originalPrice!)}</span>}
                       </div>
                       {p.location && (
-                        <div className="flex items-center gap-0.5 text-[10px] text-gray-400 mt-0.5 pr-12">
+                        <div className="flex items-center gap-0.5 text-[10px] text-gray-400 mt-0.5 pl-12 pr-12">
                           <MapPin className="h-2.5 w-2.5" /> <span className="truncate">{p.location.split(',')[0]}</span>
                         </div>
                       )}
                       {/* Engagement — viewCount real · soldCount fallback */}
-                      <div className="flex items-center gap-0.5 text-[9px] text-gray-400 mt-0.5 pr-12">
+                      <div className="flex items-center gap-0.5 text-[9px] text-gray-400 mt-0.5 pl-12 pr-12">
                         {p.viewCount != null && p.viewCount > 0 ? (
                           <><Eye className="h-2.5 w-2.5" /> {fmtCount(p.viewCount)} dilihat</>
                         ) : p.soldCount > 0 ? (
@@ -308,18 +308,9 @@ export function SiteLandingClient({
                       </div>
                     </div>
                   </a>
-                  {/* KND + Share (saudara <a>, HTML valid) */}
+                  {/* KND + Share (saudara <a>, HTML valid) — KND menggantikan WA (match Ruang Iklan) */}
                   <div className="absolute bottom-1.5 left-1.5 z-10">
-                    <a
-                      href={waMeLink(waTarget, waText)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] font-bold text-white px-2 py-1 rounded-md hover:scale-105 transition-transform"
-                      style={{ backgroundImage: `linear-gradient(135deg, ${site.gradient[0]}, ${site.gradient[1]})` }}
-                      title={`Tanya ${p.name} via WhatsApp`}
-                    >
-                      <MessageCircle className="h-3 w-3" /> WA
-                    </a>
+                    <KndButton size="sm" variant="outline" href={`/knd/${p.slug}`} label="KND" title="Lihat Kartu Nama Digital penjual" />
                   </div>
                   <div className="absolute bottom-1.5 right-1.5 z-10">
                     <CardShare url={`${PUBLIC_BASE_URL}${link}`} text={`${p.name} — ${priceText(p)} | ${site.name}`} />

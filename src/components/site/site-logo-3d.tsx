@@ -29,10 +29,13 @@ export function SiteLogo3D({
   site,
   size = 56,
   className = '',
+  opposite = false,
 }: {
   site: Pick<SubSiteTheme, 'slug' | 'name' | 'monogram' | 'gradient'>
   size?: number
   className?: string
+  /** 180° out-of-phase (untuk "logo bawah" / hero — saat atas tampil monogram, bawah tampil nama). */
+  opposite?: boolean
 }) {
   const radius = Math.round(size * 0.22)
   const ring = Math.max(2, Math.round(size * 0.045))
@@ -47,7 +50,7 @@ export function SiteLogo3D({
       role="img"
       aria-label={`Logo ${site.name}`}
     >
-      <div className="logo-3d-inner" style={{ width: size, height: size, animationDelay: `${logoPhase(site.slug)}s` }}>
+      <div className="logo-3d-inner" style={{ width: size, height: size, animationDelay: `${logoPhase(site.slug) - (opposite ? 4 : 0)}s` }}>
         {/* Front face — monogram + gradient + gloss */}
         <div
           className="logo-3d-face logo-3d-front"
