@@ -4,13 +4,9 @@ import { ProductDetailClient } from './product-detail-client'
 import type { Metadata } from 'next'
 
 // force-dynamic: render saat request (hindari query DB saat build — DATABASE_URL belum tentu ada di build env).
-// Pattern sama dgn route [slug] lain (artikel, knd, ruangiklan). revalidate=60 diabaikan saat force-dynamic.
-// NOTE: jangan pakai generateStaticParams — kalau DB konek saat build, Next.js pre-render semua slug,
-// lalu page component query ulang + bisa throw (BigInt/null/etc) → "Failed to collect page data".
-// Tanpa generateStaticParams + force-dynamic → pure on-demand, zero DB query saat build.
+// Pattern PERSIS sama dgn /artikel/[slug] (yg sudah work di Vercel): hanya force-dynamic, TANPA
+// revalidate/dynamicParams (di Next 16, kombinasi tsb konflik → Next tetap collect page data saat build).
 export const dynamic = 'force-dynamic'
-export const revalidate = 60
-export const dynamicParams = true
 
 /** Generate SEO metadata per product — Google lihat ini saat crawl */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
