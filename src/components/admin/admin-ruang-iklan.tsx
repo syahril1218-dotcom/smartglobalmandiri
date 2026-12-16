@@ -767,14 +767,19 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
   const set = (key: string, value: any) => setForm((prev: any) => ({ ...prev, [key]: value }))
 
   // Site-scoped categories (CariRuang/OtoHub) — fetch filter by siteSlug + CRUD input/delete.
-  // Kalau siteSlug tidak set (SGM utama), pakai categories prop dari parent.
+  // Kalau siteSlug tidak set (SGM utama / Ruang Iklan dashboard), fetch sendiri dari /api/categories
+  // + aktifkan CRUD (tambah/delete) supaya user bisa kelola kategori langsung dari form produk.
   const [localCats, setLocalCats] = useState<any[]>([])
   const [newCat, setNewCat] = useState('')
   const [catBusy, setCatBusy] = useState(false)
-  const cats = siteSlug ? localCats : (categories || [])
+  const cats = siteSlug ? localCats : (localCats.length > 0 ? localCats : (categories || []))
   useEffect(() => {
-    if (!siteSlug) return
-    fetch(`/api/categories?siteId=${siteSlug}`).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
+    if (siteSlug) {
+      fetch(`/api/categories?siteId=${siteSlug}`).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
+    } else {
+      // SGM utama / Ruang Iklan dashboard — fetch kategori sendiri supaya CRUD add/delete bisa refresh.
+      fetch('/api/categories').then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
+    }
   }, [siteSlug])
 
   // === Batch 4: CP history (3 terakhir di localStorage) + auto-fill Nama Toko per site ===
@@ -807,6 +812,46 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
       setCpHistory(arr)
     } catch {}
   }
+
+  // === Marketplace link history (req 3): keep min 3 data terakhir untuk
+  // linkProduk (Website/Link Produk Utama), cpEcommerce (E-commerce Utama),
+  // cpSosmed (Sosmed Seller). Dipakai sbg suggestion chips di tab Marketplace
+  // supaya user cepat pilih ulang link yg sudah pernah dipakai di site ini. ===
+  const MKT_HISTORY_KEY = siteSlug ? `sgm-mkt-history-${siteSlug}` : 'sgm-mkt-history'
+  const [mktHistory, setMktHistory] = useState<{ linkProduk: string[]; cpEcommerce: string[]; cpSosmed: string[] }>({ linkProduk: [], cpEcommerce: [], cpSosmed: [] })
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(MKT_HISTORY_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        setMktHistory({
+          linkProduk: Array.isArray(parsed.linkProduk) ? parsed.linkProduk : [],
+          cpEcommerce: Array.isArray(parsed.cpEcommerce) ? parsed.cpEcommerce : [],
+          cpSosmed: Array.isArray(parsed.cpSosmed) ? parsed.cpSosmed : [],
+        })
+      }
+    } catch {}
+  }, [MKT_HISTORY_KEY])
+  const saveMktHistory = () => {
+    try {
+      const fields: (keyof typeof mktHistory)[] = ['linkProduk', 'cpEcommerce', 'cpSosmed']
+      const next = { ...mktHistory }
+      for (const f of fields) {
+        const v = ((form as any)[f] || '').trim()
+        if (!v) continue
+        // dedup + keep most recent first + max 3
+        let arr = (next[f] || []).filter((x: string) => x !== v)
+        arr.unshift(v)
+        next[f] = arr.slice(0, 3)
+      }
+      localStorage.setItem(MKT_HISTORY_KEY, JSON.stringify(next))
+      setMktHistory(next)
+    } catch {}
+  }
+  const refreshCats = () => {
+    const url = siteSlug ? `/api/categories?siteId=${siteSlug}` : '/api/categories'
+    fetch(url).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
+  }
   const addCatLocal = async () => {
     if (!newCat.trim()) return
     setCatBusy(true)
@@ -814,23 +859,57 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
       const res = await fetch('/api/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newCat.trim(), siteId: siteSlug }) })
       if (!res.ok) { const e = await res.json(); alert('❌ ' + (e.error || 'Gagal tambah kategori')); return }
       setNewCat('')
-      const r = await fetch(`/api/categories?siteId=${siteSlug}`); const d = await r.json(); setLocalCats(d.categories || [])
+      refreshCats()
     } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
   }
   const delCatLocal = async (id: number, name: string) => {
-    if (!confirm(`Hapus kategori "${name}"?`)) return
+    if (!confirm(`Hapus kategori "${name}"? (disembunyikan, bukan dihapus permanen)`)) return
     setCatBusy(true)
     try {
       await fetch(`/api/categories/${id}`, { method: 'DELETE' })
-      const r = await fetch(`/api/categories?siteId=${siteSlug}`); const d = await r.json(); setLocalCats(d.categories || [])
+      refreshCats()
     } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
   }
 
   // AI generate untuk field SEO
+  // VARIATION (req 1): track jumlah klik AI per field + cache similarProducts (nilai field dari
+  // produk sejenis di kategori yg sama). Saat re-generate, kirim existingValue + variation counter
+  // + similarProducts ke API supaya AI hasilkan versi BARU yang berbeda.
+  const [aiVariation, setAiVariation] = useState<Record<string, number>>({})
+  const [similarProductsCache, setSimilarProductsCache] = useState<Record<string, string[]>>({})
+
   const handleAIGenerate = async (field: string) => {
     if (!form.namaProduk) { alert('Isi Nama Produk dulu di tab Data Produk'); return }
     setAiLoading(field)
     try {
+      // Fetch similarProducts (nilai field dari produk sejenis di kategori sama) — cache per field.
+      let similar: string[] = similarProductsCache[field] || []
+      if (similar.length === 0) {
+        try {
+          const q = new URLSearchParams({ limit: '20' })
+          if (form.categoryId) q.set('category', String(form.categoryId))
+          else if (form.kategori && form.kategori !== 'lainnya') q.set('q', form.kategori)
+          const r = await fetch(`/api/products?${q}`)
+          const d = await r.json()
+          const prods: any[] = d.products || []
+          // Map field form → field Product DB.
+          const dbField = field === 'seoJudul' ? 'seoTitle'
+            : field === 'seoDeskripsi' ? 'seoDescription'
+            : field === 'seoKeywords' ? 'seoKeywordsList'
+            : field === 'seoH1' ? 'seoH1'
+            : null
+          if (dbField) {
+            similar = prods
+              .map((p: any) => p[dbField])
+              .filter((v: any) => v && typeof v === 'string' && v.trim())
+              .filter((v: string, i: number, a: string[]) => a.indexOf(v) === i) // dedup
+              .slice(0, 5)
+            setSimilarProductsCache(prev => ({ ...prev, [field]: similar }))
+          }
+        } catch {}
+      }
+      const currentVal = (form as any)[field] || ''
+      const variation = aiVariation[field] || 0
       const res = await fetch('/api/ruangiklan/ai-generate-seo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -842,12 +921,18 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
           deskripsi: form.deskripsi,
           cpToko: form.cpToko,
           cpLokasi: form.cpLokasi,
+          existingValue: currentVal,
+          variation,
+          similarProducts: similar,
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'AI gagal')
       const content = data.content || data.fallback || ''
-      if (content) set(field, content)
+      if (content) {
+        set(field, content)
+        setAiVariation(prev => ({ ...prev, [field]: (prev[field] || 0) + 1 }))
+      }
     } catch (e: any) {
       alert('AI Error: ' + e.message)
     } finally {
@@ -890,11 +975,14 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
             deskripsi: form.deskripsi,
             cpToko: form.cpToko,
             cpLokasi: form.cpLokasi,
+            existingValue: (form as any)[field] || '',
+            variation: aiVariation[field] || 0,
+            similarProducts: similarProductsCache[field] || [],
           }),
         })
         const data = await res.json()
         const content = data.content || data.fallback || ''
-        if (content) { set(field, content); okCount++ }
+        if (content) { set(field, content); setAiVariation(prev => ({ ...prev, [field]: (prev[field] || 0) + 1 })); okCount++ }
         else failCount++
       } catch { failCount++ }
       finally { setAiLoading(null) }
@@ -908,6 +996,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
   const handleSave = async () => {
     setSaving(true)
     saveCpHistory()  // Batch 4: simpan CP ke localStorage (3 terakhir)
+    saveMktHistory() // Req 3: simpan linkProduk/cpEcommerce/cpSosmed ke localStorage (3 terakhir per site)
     try {
       if (kind === 'sgm' && sgmProduct) {
         // SGM (Product) — map form → Product fields, PATCH /api/products/[id].
@@ -1040,14 +1129,14 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                       <option value="">— Pilih kategori —</option>
                       {cats.map((c: any) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
                     </select>
-                    {/* CRUD kategori (CariRuang/OtoHub — siteSlug set). Req 1+2: tombol input/delete. */}
-                    {siteSlug && (
-                      <div className="mt-1.5 flex items-center gap-1">
-                        <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="+ Kategori baru (mis. Rumah / Toyota)" className="flex-1 px-2 py-1 text-xs rounded border border-gray-300" />
-                        <button type="button" onClick={addCatLocal} disabled={catBusy || !newCat.trim()} className="text-[10px] bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded disabled:opacity-50 whitespace-nowrap">+ Tambah</button>
-                      </div>
-                    )}
-                    {siteSlug && cats.length > 0 && (
+                    {/* CRUD kategori (tambah + delete) — aktif untuk SEMUA mode:
+                        CariRuang/OtoHub (siteSlug set) + SGM utama / Ruang Iklan dashboard.
+                        Req 2: tombol tambah & delete kategori di Dashboard Ruang Iklan. */}
+                    <div className="mt-1.5 flex items-center gap-1">
+                      <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCatLocal() } }} placeholder={`+ Kategori baru${siteSlug ? ` ${siteSlug}` : ''} (mis. Rumah / Toyota)`} className="flex-1 px-2 py-1 text-xs rounded border border-gray-300" />
+                      <button type="button" onClick={addCatLocal} disabled={catBusy || !newCat.trim()} className="text-[10px] bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded disabled:opacity-50 whitespace-nowrap">{catBusy ? <Loader2 className="h-3 w-3 animate-spin inline" /> : '+ Tambah'}</button>
+                    </div>
+                    {cats.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {cats.map((c: any) => (
                           <span key={c.id} className="inline-flex items-center gap-0.5 text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded">
@@ -1198,12 +1287,12 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                   </div>
                 </div>
               )}
-              <FieldWithAI label="SEO Judul (meta title) — max 60 char" field="seoJudul" value={form.seoJudul} onChange={(v) => set('seoJudul', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoJudul'} placeholder={`${form.namaProduk} — ${form.cpToko || 'Toko'} | Ruang Iklan`} />
-              <FieldTextareaWithAI label="SEO Deskripsi (meta description) — max 160 char" field="seoDeskripsi" value={form.seoDeskripsi} onChange={(v) => set('seoDeskripsi', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoDeskripsi'} rows={2} />
-              <FieldWithAI label="SEO Keywords (pisahkan koma)" field="seoKeywords" value={form.seoKeywords} onChange={(v) => set('seoKeywords', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoKeywords'} placeholder="produk, kategori, brand" />
-              <FieldWithAI label="H1 (heading utama di halaman)" field="seoH1" value={form.seoH1} onChange={(v) => set('seoH1', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoH1'} placeholder={form.namaProduk} />
-              <FieldWithAI label="H2 (sub heading — biasanya 'Deskripsi Produk')" field="seoH2" value={form.seoH2} onChange={(v) => set('seoH2', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoH2'} placeholder="Deskripsi Produk" />
-              <FieldWithAI label="H3 (heading trust badges)" field="seoH3" value={form.seoH3} onChange={(v) => set('seoH3', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoH3'} placeholder="Kenapa Beli dari Kami?" />
+              <FieldWithAI label="SEO Judul (meta title) — max 60 char" field="seoJudul" value={form.seoJudul} onChange={(v) => set('seoJudul', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoJudul'} variationCount={aiVariation.seoJudul || 0} placeholder={`${form.namaProduk} — ${form.cpToko || 'Toko'} | Ruang Iklan`} />
+              <FieldTextareaWithAI label="SEO Deskripsi (meta description) — max 160 char" field="seoDeskripsi" value={form.seoDeskripsi} onChange={(v) => set('seoDeskripsi', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoDeskripsi'} variationCount={aiVariation.seoDeskripsi || 0} rows={2} />
+              <FieldWithAI label="SEO Keywords (pisahkan koma)" field="seoKeywords" value={form.seoKeywords} onChange={(v) => set('seoKeywords', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoKeywords'} variationCount={aiVariation.seoKeywords || 0} placeholder="produk, kategori, brand" />
+              <FieldWithAI label="H1 (heading utama di halaman)" field="seoH1" value={form.seoH1} onChange={(v) => set('seoH1', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoH1'} variationCount={aiVariation.seoH1 || 0} placeholder={form.namaProduk} />
+              <FieldWithAI label="H2 (sub heading — biasanya 'Deskripsi Produk')" field="seoH2" value={form.seoH2} onChange={(v) => set('seoH2', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoH2'} variationCount={aiVariation.seoH2 || 0} placeholder="Deskripsi Produk" />
+              <FieldWithAI label="H3 (heading trust badges)" field="seoH3" value={form.seoH3} onChange={(v) => set('seoH3', v)} onAI={handleAIGenerate} loading={aiLoading === 'seoH3'} variationCount={aiVariation.seoH3 || 0} placeholder="Kenapa Beli dari Kami?" />
               <div className="sm:col-span-2">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs">SEO Keywords List (ratusan keyword — hide/unhide)</Label>
@@ -1228,7 +1317,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                   Tampilkan Keywords di halaman iklan (unhide)
                 </label>
               </div>
-              <FieldTextareaWithAI label="🔥 Iklan Hooked (text promo di tengah halaman)" field="iklanHooked" value={form.iklanHooked} onChange={(v) => set('iklanHooked', v)} onAI={handleAIGenerate} loading={aiLoading === 'iklanHooked'} rows={4} placeholder="🔥 PROMO SPESIAL! Beli sekarang dapat diskon..." />
+              <FieldTextareaWithAI label="🔥 Iklan Hooked (text promo di tengah halaman)" field="iklanHooked" value={form.iklanHooked} onChange={(v) => set('iklanHooked', v)} onAI={handleAIGenerate} loading={aiLoading === 'iklanHooked'} variationCount={aiVariation.iklanHooked || 0} rows={4} placeholder="🔥 PROMO SPESIAL! Beli sekarang dapat diskon..." />
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-gray-700">Pilih Template Closing (10 alternatif — Batch 4)</label>
                 <select
@@ -1249,9 +1338,9 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                   <option value="Buruan pesan sekarang, sebelum stok habis! ⚡">10. Buruan pesan</option>
                 </select>
               </div>
-              <FieldTextareaWithAI label="💬 Closing Iklan (text penutup di bawah + CTA WA)" field="closingIklan" value={form.closingIklan} onChange={(v) => set('closingIklan', v)} onAI={handleAIGenerate} loading={aiLoading === 'closingIklan'} rows={3} placeholder={`Jangan sampai kehabisan!\nStok terbatas, pesan sekarang!`} />
-              <FieldWithAI label="📱 Floating WA Text (text saat user klik tombol WA)" field="floatingWaText" value={form.floatingWaText} onChange={(v) => set('floatingWaText', v)} onAI={handleAIGenerate} loading={aiLoading === 'floatingWaText'} placeholder={`Halo, saya tertarik dengan ${form.namaProduk}. Apakah masih tersedia?`} />
-              <FieldTextareaWithAI label="📤 Share WA Text (text saat user share ke WA)" field="shareWaText" value={form.shareWaText} onChange={(v) => set('shareWaText', v)} onAI={handleAIGenerate} loading={aiLoading === 'shareWaText'} rows={3} placeholder={`🔥 ${form.namaProduk}\n💰 Harga spesial!\n👉 Lihat: link`} />
+              <FieldTextareaWithAI label="💬 Closing Iklan (text penutup di bawah + CTA WA)" field="closingIklan" value={form.closingIklan} onChange={(v) => set('closingIklan', v)} onAI={handleAIGenerate} loading={aiLoading === 'closingIklan'} variationCount={aiVariation.closingIklan || 0} rows={3} placeholder={`Jangan sampai kehabisan!\nStok terbatas, pesan sekarang!`} />
+              <FieldWithAI label="📱 Floating WA Text (text saat user klik tombol WA)" field="floatingWaText" value={form.floatingWaText} onChange={(v) => set('floatingWaText', v)} onAI={handleAIGenerate} loading={aiLoading === 'floatingWaText'} variationCount={aiVariation.floatingWaText || 0} placeholder={`Halo, saya tertarik dengan ${form.namaProduk}. Apakah masih tersedia?`} />
+              <FieldTextareaWithAI label="📤 Share WA Text (text saat user share ke WA)" field="shareWaText" value={form.shareWaText} onChange={(v) => set('shareWaText', v)} onAI={handleAIGenerate} loading={aiLoading === 'shareWaText'} variationCount={aiVariation.shareWaText || 0} rows={3} placeholder={`🔥 ${form.namaProduk}\n💰 Harga spesial!\n👉 Lihat: link`} />
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -1280,9 +1369,46 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                 <FieldInput label="🔵 Lazada" value={form.linkLazada} onChange={(v) => set('linkLazada', v)} placeholder="https://lazada.co.id/..." />
                 <FieldInput label="🔴 Bukalapak" value={form.linkBukalapak} onChange={(v) => set('linkBukalapak', v)} placeholder="https://bukalapak.com/..." />
                 <FieldInput label="🔵 Blibli" value={form.linkBlibli} onChange={(v) => set('linkBlibli', v)} placeholder="https://blibli.com/..." />
-                <FieldInput label="🌐 Website/Link Produk Utama" value={form.linkProduk} onChange={(v) => set('linkProduk', v)} placeholder="https://..." />
-                <FieldInput label="🏪 E-commerce Utama" value={form.cpEcommerce} onChange={(v) => set('cpEcommerce', v)} placeholder="https://..." />
-                <FieldInput label="📱 Sosmed Seller (IG/FB/TikTok)" value={form.cpSosmed} onChange={(v) => set('cpSosmed', v)} placeholder="https://instagram.com/..." />
+                {/* Req 3: 3 field di bawah punya suggestion chips — keep min 3 data terakhir per site (localStorage). */}
+                <div>
+                  <FieldInput label="🌐 Website/Link Produk Utama" value={form.linkProduk} onChange={(v) => set('linkProduk', v)} placeholder="https://..." />
+                  {mktHistory.linkProduk.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1 items-center">
+                      <span className="text-[9px] text-gray-400">Terakhir:</span>
+                      {mktHistory.linkProduk.map((url, i) => (
+                        <button key={i} type="button" onClick={() => set('linkProduk', url)} title={url} className="text-[9px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200 max-w-[140px] truncate">
+                          {url.replace(/^https?:\/\//, '').slice(0, 28)}{url.length > 28 ? '…' : ''}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <FieldInput label="🏪 E-commerce Utama" value={form.cpEcommerce} onChange={(v) => set('cpEcommerce', v)} placeholder="https://..." />
+                  {mktHistory.cpEcommerce.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1 items-center">
+                      <span className="text-[9px] text-gray-400">Terakhir:</span>
+                      {mktHistory.cpEcommerce.map((url, i) => (
+                        <button key={i} type="button" onClick={() => set('cpEcommerce', url)} title={url} className="text-[9px] bg-orange-50 hover:bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded border border-orange-200 max-w-[140px] truncate">
+                          {url.replace(/^https?:\/\//, '').slice(0, 28)}{url.length > 28 ? '…' : ''}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <FieldInput label="📱 Sosmed Seller (IG/FB/TikTok)" value={form.cpSosmed} onChange={(v) => set('cpSosmed', v)} placeholder="https://instagram.com/..." />
+                  {mktHistory.cpSosmed.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1 items-center">
+                      <span className="text-[9px] text-gray-400">Terakhir:</span>
+                      {mktHistory.cpSosmed.map((url, i) => (
+                        <button key={i} type="button" onClick={() => set('cpSosmed', url)} title={url} className="text-[9px] bg-pink-50 hover:bg-pink-100 text-pink-700 px-1.5 py-0.5 rounded border border-pink-200 max-w-[140px] truncate">
+                          {url.replace(/^https?:\/\//, '').slice(0, 28)}{url.length > 28 ? '…' : ''}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </>
           )}
@@ -1531,9 +1657,9 @@ function FieldSelect({ label, value, onChange, options }: {
 }
 
 // === Field with AI button ===
-function FieldWithAI({ label, field, value, onChange, onAI, loading, placeholder }: {
+function FieldWithAI({ label, field, value, onChange, onAI, loading, placeholder, variationCount = 0 }: {
   label: string; field: string; value: any; onChange: (v: string) => void;
-  onAI: (field: string) => void; loading: boolean; placeholder?: string
+  onAI: (field: string) => void; loading: boolean; placeholder?: string; variationCount?: number
 }) {
   return (
     <div>
@@ -1543,9 +1669,10 @@ function FieldWithAI({ label, field, value, onChange, onAI, loading, placeholder
           onClick={() => onAI(field)}
           disabled={loading}
           type="button"
+          title={variationCount > 0 ? `Re-generate AI (variasi ke-${variationCount + 1}) — hasil akan berbeda dari versi sebelumnya` : 'Generate AI untuk field ini'}
           className="text-[10px] bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 disabled:opacity-50 text-white font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
         >
-          {loading ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> AI...</> : <><Wand2 className="h-2.5 w-2.5" /> AI</>}
+          {loading ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> AI...</> : <><Wand2 className="h-2.5 w-2.5" /> AI{variationCount > 0 ? `×${variationCount + 1}` : ''}</>}
         </button>
       </div>
       <input
@@ -1559,9 +1686,9 @@ function FieldWithAI({ label, field, value, onChange, onAI, loading, placeholder
   )
 }
 
-function FieldTextareaWithAI({ label, field, value, onChange, onAI, loading, rows = 3, placeholder }: {
+function FieldTextareaWithAI({ label, field, value, onChange, onAI, loading, rows = 3, placeholder, variationCount = 0 }: {
   label: string; field: string; value: any; onChange: (v: string) => void;
-  onAI: (field: string) => void; loading: boolean; rows?: number; placeholder?: string
+  onAI: (field: string) => void; loading: boolean; rows?: number; placeholder?: string; variationCount?: number
 }) {
   return (
     <div>
@@ -1571,9 +1698,10 @@ function FieldTextareaWithAI({ label, field, value, onChange, onAI, loading, row
           onClick={() => onAI(field)}
           disabled={loading}
           type="button"
+          title={variationCount > 0 ? `Re-generate AI (variasi ke-${variationCount + 1}) — hasil akan berbeda dari versi sebelumnya` : 'Generate AI untuk field ini'}
           className="text-[10px] bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 disabled:opacity-50 text-white font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
         >
-          {loading ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> AI...</> : <><Wand2 className="h-2.5 w-2.5" /> AI</>}
+          {loading ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> AI...</> : <><Wand2 className="h-2.5 w-2.5" /> AI{variationCount > 0 ? `×${variationCount + 1}` : ''}</>}
         </button>
       </div>
       <textarea

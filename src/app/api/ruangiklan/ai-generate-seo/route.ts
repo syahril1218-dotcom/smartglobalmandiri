@@ -6,7 +6,8 @@ export const maxDuration = 30
 
 /**
  * POST /api/ruangiklan/ai-generate-seo
- * Body: { field, namaProduk, kategori, harga, deskripsi, cpToko, cpLokasi }
+ * Body: { field, namaProduk, kategori, harga, deskripsi, cpToko, cpLokasi,
+ *         existingValue?, variation?, similarProducts? }
  * field: seoJudul | seoDeskripsi | seoKeywords | seoH1 | seoH2 | seoH3 |
  *        iklanHooked | floatingWaText | closingIklan | shareWaText
  * Returns: { content: string }
@@ -15,6 +16,12 @@ export const maxDuration = 30
  * seolah penjual asli ngobrol sama calon buyer. Disesuaikan dgn input produk
  * (nama, kategori, deskripsi, harga, toko, lokasi). Dipermanis kata + emoji/stiker.
  * Tidak kaku/janggal/robotik. Dipakai untuk SGM & seller (form identik).
+ *
+ * VARIATION (re-generate): saat user klik tombol AI lagi pada field yang sudah
+ * terisi, kirim existingValue + variation (incremental counter) + similarProducts
+ * (daftar nilai field dari produk sejenis). AI diinstruksikan menghasilkan versi
+ * BARU yang berbeda dari existingValue & tidak boleh sama persis dengan salah satu
+ * similarProducts. Temperature dinaikkan ke 1.1 + seed random utk diversitas.
  */
 export async function POST(req: NextRequest) {
   const session = getSession(req.headers.get('cookie'))
@@ -28,7 +35,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { field, namaProduk, kategori, harga, deskripsi, cpToko, cpLokasi } = body
+    const { field, namaProduk, kategori, harga, deskripsi, cpToko, cpLokasi,
+            existingValue, variation, similarProducts } = body
 
     if (!field || !namaProduk) {
       return NextResponse.json({ error: 'field & namaProduk wajib' }, { status: 400 })
@@ -56,6 +64,22 @@ export async function POST(req: NextRequest) {
     }
 
     // System prompt — tekankan humanis, natural, tidak kaku, emoji secukupnya, adaptif ke produk.
+    // VARIATION block (req 1): saat re-generate, AI WAJIB hasilkan versi baru yang berbeda dari
+    // existingValue & tidak boleh identik dengan salah satu similarProducts (produk sejenis).
+    const isRegen = !!existingValue && typeof existingValue === 'string' && existingValue.trim().length > 0
+    const varN = (typeof variation === 'number' && variation > 0) ? variation : 0
+    const simList = Array.isArray(similarProducts) ? similarProducts.filter((s: any) => s && String(s).trim()).slice(0, 5) : []
+    const variationRule = isRegen ? `
+
+8. VARIASI WAJIB (RE-GENERATE ke-${varN + 1}): Ini adalah permintaan ke-${varN + 1} untuk field yang SUDAH terisi. Anda WAJIB menghasilkan versi BARU yang BERBEDA dari nilai sebelumnya. Aturan variasi:
+   - NILAI SEBELUMNYA (yang harus dilampaui/diubah total): "${existingValue.slice(0, 300)}"
+   - Ganti struktur kalimat, ganti sinonim, ganti urutan manfaat, ganti emoji, ganti hook pembuka, ganti sudut pandang (mis. dari "promo harga" jadi "kualitas" atau "stok terbatas" atau "garansi" atau "kirim cepat").
+   - JANGAN ulang frasa yang sama persis. Jangan hasilkan teks yang 80%+ mirip dengan nilai sebelumnya.
+   - ${simList.length > 0 ? `JUGA HINDARI teks yang sama persis dengan salah satu contoh produk sejenis berikut (boleh mirip tema, tapi bukan copy-paste):\n${simList.map((s: string, i: number) => `     ${i + 1}. "${String(s).slice(0, 200)}"`).join('\n')}` : 'Tidak ada contoh produk sejenis yang perlu dihindari.'}
+   - Setiap permintaan ulang harus menghasilkan copy yang segar & berbeda — bayangkan Anda menulis ulang dari awal dengan sudut pandang marketing yang berbeda.` : `
+
+8. KONTEKS PRODUK SEJENIS (opsional): ${simList.length > 0 ? `Berikut adalah contoh nilai field dari produk sejenis di toko ini — gunakan sebagai inspirasi tema tapi JANGAN copy-paste, hasilkan versi orisinal:\n${simList.map((s: string, i: number) => `   ${i + 1}. "${String(s).slice(0, 200)}"`).join('\n')}` : 'Tidak ada konteks produk sejenis.'}`
+
     const systemPrompt = `Anda copywriter + seller Indonesia yang ASLI dan berpengalaman. Anda nulis konten produk untuk marketplace & ruang iklan gaya bicara sehari-hari — ramah, hangat, persuasif, dan ENGGA KAKU/robotik/janggal.
 
 PRINSIP WAJIB:
@@ -65,7 +89,7 @@ PRINSIP WAJIB:
 4. EMOJI/STIKER secukupnya & RELEVAN — 🛒🔥✅🚚💬🎁💰⚡🛡️👀 dll. Jangan berlebihan (max 2-3 per kalimat). Emoji harus mendukung pesan, bukan asal tempel.
 5. DIPERMANIS KATA — pilih kata yang menjual: "promo spesial", "stok terbatas", "kualitas oke punya", "harga ramah", "siap kirim", "garansi", "original". Tapi tetap natural, engga clickbait murahan.
 6. TIDAK JANGGAL — baca ulang hasilnya. Kalau kedengar aneh/dipaksakan/terlalu puitis, ubah. Konten harus enak dibaca customer awam.
-7. SEO-FRIENDLY — selipkan kata kunci alami (nama produk, kategori, varian) tanpa keyword stuffing.
+7. SEO-FRIENDLY — selipkan kata kunci alami (nama produk, kategori, varian) tanpa keyword stuffing.${variationRule}
 
 Output HANYA teks hasilnya untuk field yang diminta. Tanpa prefix "Judul:", tanpa quote pembungkus, tanpa penjelasan.`
 
@@ -111,14 +135,21 @@ Buat text SHARE WhatsApp — yang dikirim user saat share produk ke teman/grup. 
 
     const userPrompt = fieldPrompts[field] || fieldPrompts.seoJudul
 
+    // Temperature dinamis: re-generate (existingValue ada) → 1.1 (lebih kreatif/divers),
+    // generate pertama → 0.85 (stabil). Plus seed random per request utk diversitas.
+    const temperature = isRegen ? 1.1 : 0.85
+    const seed = Math.floor(Math.random() * 1_000_000)
+
     const response = await zai.chat.completions.create({
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.85,
+      temperature,
       max_tokens: 600,
-    })
+      // @ts-ignore — seed didukung oleh beberapa backend LLM utk reproducibility/diversitas.
+      seed,
+    } as any)
 
     const content = response.choices?.[0]?.message?.content?.trim() || ''
 
