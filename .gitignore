@@ -80,3 +80,7 @@ $RECYCLE.BIN/
 .idea/
 *.swp
 *.swo
+
+# Python cache (jangan commit)
+__pycache__/
+*.pyc
