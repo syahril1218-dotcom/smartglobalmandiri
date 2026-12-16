@@ -3,7 +3,9 @@ import { formatIDR, discountPercent } from '@/lib/format'
 import { ProductDetailClient } from './product-detail-client'
 import type { Metadata } from 'next'
 
-// Allow caching for SEO — revalidate every 60 seconds
+// force-dynamic: render saat request (hindari query DB saat build — DATABASE_URL belum tentu ada di build env).
+// Pattern sama dgn route [slug] lain (artikel, knd, ruangiklan). revalidate=60 diabaikan saat force-dynamic.
+export const dynamic = 'force-dynamic'
 export const revalidate = 60
 export const dynamicParams = true
 
