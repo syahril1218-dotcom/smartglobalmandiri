@@ -139,7 +139,13 @@ export function AdminDashboard({ onExit, onLogout }: AdminDashboardProps) {
               // Tab-aware: buka halaman publik di NEW TAB (admin tetap terbuka).
               if (tab === 'ruang-iklan') window.open('https://smartglobalmandiri.com/ruangiklan', '_blank', 'noopener,noreferrer')
               else if (tab === 'digital-card') window.open('https://smartglobalmandiri.com/digital-card', '_blank', 'noopener,noreferrer')
-              else onExit()
+              else if (tab === 'multi-site') {
+                // Multi-site (CariRuang/OtoHub) → buka sub-site utama. Default CariRuang.
+                window.open('https://smartglobalmandiri.com/cariruang', '_blank', 'noopener,noreferrer')
+              } else {
+                // Tab lain (products, stats, categories, articles, dll) → storefront utama smartglobalmandiri.com.
+                window.open('https://smartglobalmandiri.com', '_blank', 'noopener,noreferrer')
+              }
             }}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-800 text-gray-300"
           >
@@ -204,7 +210,8 @@ export function AdminDashboard({ onExit, onLogout }: AdminDashboardProps) {
             <Button onClick={() => {
               if (tab === 'ruang-iklan') window.open('https://smartglobalmandiri.com/ruangiklan', '_blank', 'noopener,noreferrer')
               else if (tab === 'digital-card') window.open('https://smartglobalmandiri.com/digital-card', '_blank', 'noopener,noreferrer')
-              else onExit()
+              else if (tab === 'multi-site') window.open('https://smartglobalmandiri.com/cariruang', '_blank', 'noopener,noreferrer')
+              else window.open('https://smartglobalmandiri.com', '_blank', 'noopener,noreferrer')
             }} variant="outline" size="sm">
               <Store className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">Lihat Toko</span>
             </Button>

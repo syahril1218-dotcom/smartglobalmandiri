@@ -26,6 +26,7 @@ import { allSubSites, waMeLink, type SubSiteTheme } from '@/lib/sub-sites'
 import { ADMIN_WA } from '@/lib/wa-message'
 import { formatIDR } from '@/lib/format'
 import { EditFormModal, SgmProductPicker } from './admin-ruang-iklan'
+import { RankTrackerModal } from './ruang-iklan-rank-tracker'
 
 interface Product {
   id: string
@@ -111,6 +112,8 @@ export function AdminMultiSite() {
   const [gscCopiedId, setGscCopiedId] = useState<string | null>(null)
   const [settingsItem, setSettingsItem] = useState<Product | null>(null) // per-card Settings modal
   const [settingsBusy, setSettingsBusy] = useState<string | null>(null)
+  // Rank Tracker modal (parity Ruang Iklan — tombol Rank per-card)
+  const [rankItem, setRankItem] = useState<{ id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' } | null>(null)
 
   const fetchProducts = useCallback(async (slug: string) => {
     setLoading(true)
@@ -588,6 +591,9 @@ export function AdminMultiSite() {
                       <button onClick={() => handleDelete(p.id, p.name)} className="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded hover:bg-red-200 flex items-center gap-0.5" title="Hapus produk permanen">
                         <Trash2 className="h-2.5 w-2.5" /> Hapus
                       </button>
+                      <button onClick={() => setRankItem({ id: p.id, slug: p.slug, namaProduk: p.name, source: 'sgm' })} className="text-[9px] bg-purple-600 text-white font-bold px-1.5 py-0.5 rounded hover:bg-purple-700 flex items-center gap-0.5" title="Rank Tracker (Google rank per keyword)">
+                        <BarChart3 className="h-2.5 w-2.5" /> Rank
+                      </button>
                       <button onClick={() => autoDetectRank(p)} disabled={autoDetecting === p.id} className="text-[9px] bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded hover:bg-emerald-700 flex items-center gap-0.5 disabled:opacity-50" title="Auto-Detect index & rank Google untuk produk ini">
                         {autoDetecting === p.id ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Search className="h-2.5 w-2.5" />} Auto
                       </button>
@@ -763,6 +769,9 @@ export function AdminMultiSite() {
                 <button onClick={() => { autoDetectRank(settingsItem) }} disabled={!!autoDetecting} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1 disabled:opacity-50">
                   {autoDetecting === settingsItem.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Search className="h-3 w-3" />} Auto-Detect Rank Google
                 </button>
+                <button onClick={() => { setRankItem({ id: settingsItem.id, slug: settingsItem.slug, namaProduk: settingsItem.name, source: 'sgm' }); setSettingsItem(null) }} className="w-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1">
+                  <BarChart3 className="h-3 w-3" /> Rank Tracker (Google rank per keyword)
+                </button>
                 <button onClick={() => copyLink(settingsItem)} className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-2 rounded-lg flex items-center justify-center gap-1">
                   <Copy className="h-3 w-3" /> {copyLinkId === settingsItem.id ? 'Link Tersalin!' : 'Copy Link Produk'}
                 </button>
@@ -802,6 +811,14 @@ export function AdminMultiSite() {
       {/* SgmProductPicker — pilih produk SGM utk clone ke iklan baru di site terpilih */}
       {sgmPickerOpen && (
         <SgmProductPicker onClose={() => setSgmPickerOpen(false)} onSelect={onPickSgm} />
+      )}
+
+      {/* RankTrackerModal — Google rank per keyword (parity Ruang Iklan) */}
+      {rankItem && (
+        <RankTrackerModal
+          item={rankItem}
+          onClose={() => { setRankItem(null); fetchProducts(selected) }}
+        />
       )}
     </div>
   )
