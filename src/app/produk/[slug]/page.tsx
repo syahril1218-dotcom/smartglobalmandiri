@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { formatIDR, discountPercent } from '@/lib/format'
 import { ProductDetailClient } from './product-detail-client'
+import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 
 // force-dynamic: render saat request (hindari query DB saat build — DATABASE_URL belum tentu ada di build env).
@@ -17,6 +18,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   })
 
   if (!product) {
+    // noindex: product tidak ada → jangan di-index Google. Page akan redirect 301 ke /ruangiklan/promo/[slug]
+    // atau /ruangiklan (lihat fallback di ProductPage). Metadata noindex sbg safety net.
     return {
       title: 'Produk Tidak Ditemukan',
       robots: { index: false, follow: false },
@@ -77,15 +80,58 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   })
 
   if (!product) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Produk Tidak Ditemukan</h1>
-          <p className="text-gray-500 mb-4">Produk yang Anda cari tidak tersedia.</p>
-          <a href="/" className="text-blue-600 hover:underline">← Kembali ke Beranda</a>
-        </div>
-      </div>
-    )
+    // === FALLBACK: slug tidak ada di Product (SGM) table → cek IklanProduk (Ruang Iklan / CariRuang / OtoHub).
+    // Penyebab umum: Google index URL lama `/produk/[slug]` padahal produk itu sebenarnya iklan seller
+    // (table IklanProduk), bukan produk SGM. Contoh: master-nursecall-commax-jns-12-7h4a → slug asli
+    // di IklanProduk = master-nurse-call-commax-jns-12-12-channel-original-bergaran.
+    //
+    // Strategi:
+    // 1. Exact match slug di IklanProduk (status approved) → redirect 301 ke /ruangiklan/promo/[slug]
+    // 2. Fuzzy match: normalisasi slug (hapus suffix random "-7h4a", lowercase, strip non-alnum)
+    //    → cari IklanProduk yg slug-normalized-nya STARTS WITH slug input atau sebaliknya → redirect 301
+    // 3. Kalau tetap tidak ketemu → redirect 301 ke /ruangiklan (homepage Ruang Iklan, bukan 404 error)
+    //    supaya user tetap mendarat di halaman relevan + Google tidak index page error 200.
+    const iklanExact = await db.iklanProduk.findUnique({ where: { slug } }).catch(() => null)
+    if (iklanExact && iklanExact.status === 'approved') {
+      redirect(`/ruangiklan/promo/${iklanExact.slug}`)
+    }
+
+    // Fuzzy: normalisasi slug input + cari IklanProduk yg slug-nya mengandung token unik dari input.
+    // Contoh: 'master-nursecall-commax-jns-12-7h4a' → token unik = 'master-nursecall-commax-jns-12'
+    // → match IklanProduk.slug yg startsWith 'master-nurse-call-commax-jns-12'.
+    const norm = slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    // Buang suffix random pendek di akhir (4-8 char alfanumerik tanpa makna, mis. -7h4a, -ab12cd)
+    const tokens = norm.split('-').filter(Boolean)
+    // Ambil 6 token pertama sbg prefix pencarian (cukup spesifik utk nursecall-commax-jns-12)
+    const prefix = tokens.slice(0, 6).join('-')
+    if (prefix.length >= 8) {
+      const candidates = await db.iklanProduk.findMany({
+        where: {
+          status: 'approved',
+          OR: [
+            { slug: { startsWith: prefix } },
+            { slug: { contains: tokens.slice(0, 4).join('-') } },
+          ],
+        },
+        take: 5,
+        orderBy: { approvedAt: 'desc' },
+      }).catch(() => [])
+      // Pilih kandidat dgn similarity tertinggi (overlap token terbanyak).
+      if (candidates.length > 0) {
+        const scored = candidates.map(c => {
+          const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
+          const overlap = tokens.filter(t => cTokens.includes(t)).length
+          return { slug: c.slug, score: overlap }
+        }).sort((a, b) => b.score - a.score)
+        if (scored[0].score >= 3) {  // minimal 3 token cocok
+          redirect(`/ruangiklan/promo/${scored[0].slug}`)
+        }
+      }
+    }
+
+    // Kalau tetap tidak ketemu → redirect ke homepage Ruang Iklan (jangan render 200 error page).
+    // Ini mencegah Google index page "Produk Tidak Ditemukan" sbg thin content.
+    redirect('/ruangiklan')
   }
 
   const related = await db.product.findMany({
