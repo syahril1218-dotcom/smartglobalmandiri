@@ -2,7 +2,7 @@
 import { useState, useMemo } from 'react'
 import {
   Megaphone, Search, Smartphone, Shield, Rocket, Home, Shirt, Sparkles,
-  Crown, Star, MapPin, ArrowRight, Tag, Package, Eye, ShoppingBag
+  Crown, Star, MapPin, ArrowRight, Tag, Package, Eye, ShoppingBag, FolderOpen
 } from 'lucide-react'
 import type { ShowcaseItem } from './dummy-products'
 import { CardShare } from '@/components/card-share'
@@ -10,15 +10,37 @@ import { PageShareBar } from '@/components/share-links'
 import { KndButton } from '@/components/shared/knd-button'
 import { waRuangIklanGenericText } from '@/lib/wa-message'
 
-const KATEGORI = [
-  { id: 'telepon', label: 'Telepon', icon: Smartphone },
-  { id: 'nursecall', label: 'Nursecall', icon: Shield },
-  { id: 'reparasi', label: 'Reparasi', icon: Rocket },
-  { id: 'rumah', label: 'Rumah', icon: Home },
-  { id: 'fashion', label: 'Fashion', icon: Shirt },
-  { id: 'kecantikan', label: 'Kecantikan', icon: Sparkles },
-  { id: 'lainlain', label: 'Lain-lain', icon: Package },
-] as const
+// Fallback icon utk kategori dinamis (kalau nama kategori tidak cocok dgn preset di bawah).
+// Icon default = FolderOpen (netral, cocok utk semua kategori).
+const ICON_BY_KEYWORD: Array<{ keys: string[]; icon: any }> = [
+  { keys: ['telepon', 'telephone', 'phone', 'pabx'], icon: Smartphone },
+  { keys: ['nursecall', 'nurse', 'medis'], icon: Shield },
+  { keys: ['reparasi', 'service', 'servis', 'jasa', 'otomotif', 'mobil', 'motor'], icon: Rocket },
+  { keys: ['rumah', 'villa', 'kayu', 'properti', 'rumah kayu'], icon: Home },
+  { keys: ['fashion', 'baju', 'kaos', 'sepatu', 'tas'], icon: Shirt },
+  { keys: ['kecantikan', 'kosmetik', 'skincare', 'lipstik', 'beauty'], icon: Sparkles },
+  { keys: ['makanan', 'makan', 'food', 'kuliner'], icon: ShoppingBag },
+  { keys: ['elektronik', 'elektronik', 'gadget'], icon: Smartphone },
+]
+
+function pickIcon(label: string) {
+  const l = label.toLowerCase()
+  for (const { keys, icon } of ICON_BY_KEYWORD) {
+    if (keys.some(k => l.includes(k))) return icon
+  }
+  return FolderOpen
+}
+
+// Default fallback kategori (kalau API categories kosong/gagal load) — supaya page tetap jalan.
+const FALLBACK_KATEGORI = [
+  { id: 'telepon', label: 'Telepon', icon: Smartphone, count: 0 },
+  { id: 'nursecall', label: 'Nursecall', icon: Shield, count: 0 },
+  { id: 'reparasi', label: 'Reparasi', icon: Rocket, count: 0 },
+  { id: 'rumah', label: 'Rumah', icon: Home, count: 0 },
+  { id: 'fashion', label: 'Fashion', icon: Shirt, count: 0 },
+  { id: 'kecantikan', label: 'Kecantikan', icon: Sparkles, count: 0 },
+  { id: 'lainlain', label: 'Lain-lain', icon: Package, count: 0 },
+]
 
 function formatRupiah(n: number) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n)
@@ -36,9 +58,20 @@ function cardShareUrl(it: ShowcaseItem): string {
   return `${base}/ruangiklan/contoh/${it.slug}`
 }
 
-export default function RuangIklanClient({ items }: { items: ShowcaseItem[] }) {
+export default function RuangIklanClient({ items, categories }: { items: ShowcaseItem[]; categories?: Array<{ id: string; label: string; count: number }> }) {
   const [activeKat, setActiveKat] = useState<string>('all')
   const [search, setSearch] = useState('')
+
+  // Build kategori list dari dynamic API (sync dgn dashboard admin) + fallback kalau kosong.
+  const KATEGORI = useMemo(() => {
+    const dyn = (categories && categories.length > 0 ? categories : FALLBACK_KATEGORI).map(c => ({
+      id: c.id,
+      label: c.label,
+      icon: pickIcon(c.label),
+      count: c.count,
+    }))
+    return dyn
+  }, [categories])
 
   const filtered = useMemo(() => items.filter(it => {
     const matchKat = activeKat === 'all' || it.category === activeKat
@@ -49,7 +82,7 @@ export default function RuangIklanClient({ items }: { items: ShowcaseItem[] }) {
     return matchKat && matchSearch
   }), [items, activeKat, search])
 
-  // hitung per kategori untuk label
+  // hitung per kategori dari items (real-time count dari produk yg tampil)
   const countByKat = (kat: string) => items.filter(it => it.category === kat).length
 
   return (

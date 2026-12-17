@@ -1,5 +1,5 @@
 import RuangIklanClient from './ruang-iklan-client'
-import { getShowcaseItems } from './showcase-data'
+import { getShowcaseItems, getRuangIklanCategories } from './showcase-data'
 import type { Metadata } from 'next'
 
 export const revalidate = 60
@@ -32,7 +32,10 @@ export const metadata: Metadata = {
 
 export default async function RuangIklanPage() {
   // items sudah diurutkan per tier di getShowcaseItems(): Premium → Featured → Gratis.
-  const items = await getShowcaseItems()
+  const [items, categories] = await Promise.all([
+    getShowcaseItems(),
+    getRuangIklanCategories(),  // dynamic categories (siteId='ruangiklan') — sync dgn dashboard admin
+  ])
 
   // JSON-LD: CollectionPage + BreadcrumbList (bantu Google pahami ini halaman index marketplace)
   const jsonLd = {
@@ -81,7 +84,7 @@ export default async function RuangIklanPage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
-      <RuangIklanClient items={items} />
+      <RuangIklanClient items={items} categories={categories} />
     </>
   )
 }

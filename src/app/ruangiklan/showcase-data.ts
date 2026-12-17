@@ -1,7 +1,9 @@
 import { db } from '@/lib/db'
 import { type ShowcaseItem } from './dummy-products'
 
-// sgm-store categoryId → ruang iklan category id
+// sgm-store categoryId → ruang iklan category id (legacy mapping for SGM products).
+// Untuk IklanProduk (iklan seller), kategori sekarang dipakai LANGSUNG (tidak di-remap via nama)
+// supaya kategori yang admin pilih di dashboard == kategori yang tampil di /ruangiklan.
 export const CAT_MAP: Record<number, string> = {
   1: 'telepon',     // Telephone
   9: 'nursecall',   // Nursecall
@@ -9,8 +11,24 @@ export const CAT_MAP: Record<number, string> = {
   73: 'rumah',      // Rumah Kayu
 }
 
-// map IklanProduk.kategori (string lama) + nama → 7 kategori baru
+/**
+ * mapIklanKat — map IklanProduk.kategori (string) → category id untuk filter di showcase.
+ *
+ * SEBELUM: hardcode name-matching (nama produk di-scan utk tebak kategori) →
+ *          kategori di dashboard ≠ kategori di /ruangiklan. Mis. produk dgn kategori="Otomotif"
+ *          tapi nama mengandung "jasa" → dipetakan ke 'reparasi' di public.
+ *
+ * SESUDAH: pakai nilai kategori LANGSUNG (slugified) supaya sinkron dgn dashboard admin.
+ *          Fallback ke name-matching HANYA kalau kategori kosong/'lainnya'.
+ *          Ini menjaga backward-compat dgn produk lama yg kategori-nya 'lainnya' atau kosong.
+ */
 export function mapIklanKat(k: string, name: string): string {
+  // 1. Pakai kategori langsung (slugified) kalau ada & bukan 'lainnya'/'lain-lain'
+  const kategori = (k || '').trim().toLowerCase()
+  if (kategori && kategori !== 'lainnya' && kategori !== 'lain-lain' && kategori !== 'lainlain') {
+    return kategori.replace(/\s+/g, '-')
+  }
+  // 2. Fallback: name-matching utk produk lama yg kategori-nya kosong/'lainnya'
   const n = (name || '').toLowerCase()
   if (n.includes('rumah') || n.includes('villa') || n.includes('pendopo') || n.includes('kayu')) return 'rumah'
   if (n.includes('telepon') || n.includes('panasonic') || n.includes('smartphone') || n.includes('handphone') || n.includes(' pabx')) return 'telepon'
@@ -19,6 +37,28 @@ export function mapIklanKat(k: string, name: string): string {
   if (k === 'kecantikan' || n.includes('kosmetik') || n.includes('skincare') || n.includes('lipstik')) return 'kecantikan'
   if (k === 'elektronik') return 'telepon'
   return 'lainlain'
+}
+
+/** Ambil daftar kategori dinamis (siteId='ruangiklan') utk filter di public page.
+ *  Dipakai supaya kategori di /ruangiklan == kategori di dashboard admin. */
+export async function getRuangIklanCategories(): Promise<Array<{ id: string; label: string; count: number }>> {
+  const cats = await db.category.findMany({
+    where: { siteId: 'ruangiklan', isActive: true },
+    orderBy: [{ order: 'asc' }, { name: 'asc' }],
+    select: { id: true, name: true },
+  })
+  // Hitung jumlah produk per kategori (IklanProduk approved)
+  const counts: Array<{ kategori: string; cnt: number }> = await db.$queryRaw`
+    SELECT kategori, COUNT(*)::int as cnt FROM "IklanProduk"
+    WHERE status = 'approved' GROUP BY kategori
+  `
+  const countMap = new Map<string, number>()
+  for (const c of counts) countMap.set((c.kategori || '').toLowerCase(), Number(c.cnt))
+  return cats.map(c => ({
+    id: (c.name || '').toLowerCase().replace(/\s+/g, '-'),
+    label: c.name,
+    count: countMap.get((c.name || '').toLowerCase()) || 0,
+  }))
 }
 
 // Tier rank: Premium (0) → Featured (1) → Gratis (2). Sort stabil sehingga
