@@ -816,21 +816,23 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
 
   const set = (key: string, value: any) => setForm((prev: any) => ({ ...prev, [key]: value }))
 
-  // Site-scoped categories (CariRuang/OtoHub) — fetch filter by siteSlug + CRUD input/delete.
-  // Kalau siteSlug tidak set (SGM utama / Ruang Iklan dashboard), fetch sendiri dari /api/categories
-  // + aktifkan CRUD (tambah/delete) supaya user bisa kelola kategori langsung dari form produk.
+  // Site-scoped categories (CariRuang/OtoHub/Ruang Iklan) — fetch filter by siteId + CRUD input/delete.
+  // - siteSlug set (CariRuang/OtoHub sub-site) → fetch /api/categories?siteId=<siteSlug>
+  // - siteSlug null + kind='iklan' (Ruang Iklan dashboard) → fetch /api/categories?siteId=ruangiklan
+  // - siteSlug null + kind='sgm' (SGM utama) → fetch /api/categories (global)
+  const effectiveSiteId = siteSlug || (kind === 'iklan' ? 'ruangiklan' : null)
   const [localCats, setLocalCats] = useState<any[]>([])
   const [newCat, setNewCat] = useState('')
   const [catBusy, setCatBusy] = useState(false)
-  const cats = siteSlug ? localCats : (localCats.length > 0 ? localCats : (categories || []))
+  const cats = effectiveSiteId ? localCats : (localCats.length > 0 ? localCats : (categories || []))
   useEffect(() => {
-    if (siteSlug) {
-      fetch(`/api/categories?siteId=${siteSlug}`).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
+    if (effectiveSiteId) {
+      fetch(`/api/categories?siteId=${effectiveSiteId}`).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
     } else {
-      // SGM utama / Ruang Iklan dashboard — fetch kategori sendiri supaya CRUD add/delete bisa refresh.
+      // SGM utama — fetch kategori global supaya CRUD add/delete bisa refresh.
       fetch('/api/categories').then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
     }
-  }, [siteSlug])
+  }, [effectiveSiteId])
 
   // === Batch 4: CP history (3 terakhir di localStorage) + auto-fill Nama Toko per site ===
   const SITE_TOKO: Record<string, string> = {
@@ -899,14 +901,14 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
     } catch {}
   }
   const refreshCats = () => {
-    const url = siteSlug ? `/api/categories?siteId=${siteSlug}` : '/api/categories'
+    const url = effectiveSiteId ? `/api/categories?siteId=${effectiveSiteId}` : '/api/categories'
     fetch(url).then(r => r.json()).then(d => setLocalCats(d.categories || [])).catch(() => {})
   }
   const addCatLocal = async () => {
     if (!newCat.trim()) return
     setCatBusy(true)
     try {
-      const res = await fetch('/api/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newCat.trim(), siteId: siteSlug }) })
+      const res = await fetch('/api/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newCat.trim(), siteId: effectiveSiteId }) })
       if (!res.ok) { const e = await res.json(); alert('❌ ' + (e.error || 'Gagal tambah kategori')); return }
       setNewCat('')
       refreshCats()
@@ -1198,7 +1200,29 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                     )}
                   </div>
                 ) : (
-                  <FieldSelect label="Kategori" value={form.kategori} onChange={(v) => set('kategori', v)} options={KATEGORI} />
+                  <div>
+                    <label className="text-xs font-bold text-gray-700">Kategori Ruang Iklan (wajib)</label>
+                    <select value={form.kategori} onChange={(e) => set('kategori', e.target.value)} className="mt-1 w-full px-2 py-1.5 rounded border border-gray-300 text-sm">
+                      <option value="">— Pilih kategori —</option>
+                      {cats.map((c: any) => <option key={c.id} value={c.name}>{c.name}</option>)}
+                      {cats.length === 0 && KATEGORI.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                    {/* CRUD kategori Ruang Iklan — tambah + delete (siteId='ruangiklan'). */}
+                    <div className="mt-1.5 flex items-center gap-1">
+                      <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCatLocal() } }} placeholder="+ Kategori baru Ruang Iklan (mis. Jasa / Otomotif)" className="flex-1 px-2 py-1 text-xs rounded border border-gray-300" />
+                      <button type="button" onClick={addCatLocal} disabled={catBusy || !newCat.trim()} className="text-[10px] bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded disabled:opacity-50 whitespace-nowrap">{catBusy ? <Loader2 className="h-3 w-3 animate-spin inline" /> : '+ Tambah'}</button>
+                    </div>
+                    {cats.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {cats.map((c: any) => (
+                          <span key={c.id} className="inline-flex items-center gap-0.5 text-[10px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded">
+                            {c.name}
+                            <button type="button" onClick={() => delCatLocal(c.id, c.name)} className="text-red-500 hover:text-red-700 font-bold">×</button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
                 {/* Mode Harga (Batch 4): Tetap / Call for Price / Konsultasikan / Range */}
                 <div className="space-y-1">

@@ -93,6 +93,8 @@ export function Footer() {
             <li><a href="/" className="hover:text-white">Semua Produk</a></li>
             <li><a href="/ruangiklan" className="hover:text-white font-semibold text-yellow-300">📢 Ruang Iklan (Pasang GRATIS)</a></li>
             <li><a href="/ruangiklan/promo" className="hover:text-white font-semibold text-pink-300">📣 Bagikan Promo Ruang Iklan</a></li>
+            <li><a href="/cariruang" className="hover:text-white font-semibold text-teal-300">🏠 CariRuang (Sewa/Jual Properti)</a></li>
+            <li><a href="/otohub" className="hover:text-white font-semibold text-amber-300">🚗 OtoHub (Mobil & Motor)</a></li>
             <li><a href="/digital-card" className="hover:text-white">Kartu Nama Digital</a></li>
             <li><a href="https://wa.me/6282122154618?text=Info%20Kerjasama" className="hover:text-white">Kerjasama / Reseller</a></li>
             <li><a href="https://wa.me/6282122154618?text=Info%20Grosir" className="hover:text-white">Harga Grosir</a></li>
