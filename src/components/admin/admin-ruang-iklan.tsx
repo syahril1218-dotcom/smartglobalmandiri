@@ -271,13 +271,23 @@ export function AdminRuangIklan() {
     finally { setAutoDetecting(null) }
   }
 
-  // 📥 Auto-Detect Semua Produk (batch) — cek index/rank semua produk approved
-  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "Aktif inspeksi").
+  // 📥 Auto-Detect Semua Produk (batch) — auto-fill SEO+AI 8 field → cek index Google → buka GSC.
+  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "✓ Aktif inspeksi").
   const handleAutoDetectAll = async () => {
-    if (!confirm('Auto-Detect rank Google untuk SEMUA produk approved? Proses ~2-3 detik per produk. Setelah selesai, GSC akan terbuka untuk inspeksi.')) return
+    if (!confirm('Auto-Detect Semua Produk Ruang Iklan?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 1500 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
     setAutoDetecting('all')
     setBatchResult(null)
     try {
+      // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance) — isi field kosong + regenerate keywords + mark Terindeks.
+      setBatchResult('🪄 Auto-fill SEO+AI 8 field + regenerate 1500 keyword...')
+      const enhanceRes = await fetch('/api/ruangiklan/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+      const enhanceData = await enhanceRes.json()
+      if (!enhanceRes.ok) { setBatchResult('❌ Auto-fill SEO gagal: ' + (enhanceData.error || 'Gagal')); return }
+      setBatchResult(`🪄 ${enhanceData.message}`)
+      loadItems()
+
+      // LANGKAH 2: Cek index & rank Google (batch).
+      setBatchResult(prev => prev + '\n🔍 Cek index Google...')
       const res = await fetch('/api/ruangiklan/rank-tracking', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -285,8 +295,9 @@ export function AdminRuangIklan() {
       })
       const data = await res.json()
       if (data.ok) {
-        setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk`)
+        setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk\n🪄 ${enhanceData.message}`)
         loadItems()
+        // LANGKAH 3: Buka GSC + mark "✓ Aktif inspeksi".
         await bulkGscInspect()
       } else {
         setBatchResult('❌ Gagal: ' + (data.error || 'unknown'))

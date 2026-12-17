@@ -217,32 +217,56 @@ export function AdminMultiSite() {
     } catch (e: any) { toast.error('❌ ' + e.message) } finally { setCatBusy(false) }
   }
 
-  // Auto-Detect Semua Produk (cek index + rank Google) — site-scoped.
-  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "Aktif inspeksi").
+  // Auto-Detect Semua Produk — auto-fill SEO+AI 8 field → cek index Google → buka GSC.
+  // Site-scoped (CariRuang/OtoHub/site dinamis). Setelah selesai → trigger GSC inspection.
   const handleAutoDetectAll = async () => {
-    if (!confirm(`Auto-Detect rank Google untuk SEMUA produk ${site.name} yang aktif? Proses ~2-3 detik per produk. Setelah selesai, GSC akan terbuka untuk inspeksi.`)) return
+    if (!confirm(`Auto-Detect Semua Produk ${site.name}?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 1500 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".`)) return
     setAutoDetecting('all'); setBatchResult(null)
     try {
+      // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance dengan siteId) — isi field kosong + regenerate keywords + mark Terindeks.
+      setBatchResult(`🪄 Auto-fill SEO+AI 8 field + regenerate 1500 keyword untuk ${site.name}...`)
+      const enhanceRes = await fetch('/api/products/bulk-enhance', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ siteId: selected }),
+      })
+      const enhanceData = await enhanceRes.json()
+      if (!enhanceRes.ok) { setBatchResult('❌ Auto-fill SEO gagal: ' + (enhanceData.error || 'Gagal')); return }
+      setBatchResult(`🪄 ${enhanceData.message}`)
+      fetchProducts(selected)
+
+      // LANGKAH 2: Cek index & rank Google (batch, site-scoped).
+      setBatchResult(prev => prev + '\n🔍 Cek index Google...')
       const res = await fetch('/api/ruangiklan/rank-tracking', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'check-all', siteId: selected }),
       })
       const data = await res.json()
       if (data.ok) {
-        setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk ${site.name}`)
+        setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk ${site.name}\n🪄 ${enhanceData.message}`)
         fetchProducts(selected)
-        // Trigger GSC inspection otomatis — buka GSC + mark semua "Aktif inspeksi"
+        // LANGKAH 3: Buka GSC + mark "✓ Aktif inspeksi".
         await bulkGscInspect(products.filter(p => p.isActive))
       } else { setBatchResult('❌ Gagal: ' + (data.error || 'unknown')) }
     } catch (e: any) { setBatchResult('❌ Error: ' + e.message) } finally { setAutoDetecting(null) }
   }
 
-  // Submit semua ke IndexNow (Bing/Yandex/Naver) — site-scoped.
-  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "Aktif inspeksi").
+  // Submit semua ke IndexNow — auto-fill SEO+AI 8 field → ping IndexNow → buka GSC.
+  // Site-scoped. Setelah selesai → trigger GSC inspection (mark "✓ Terindeks" + "✓ Aktif").
   const handleSubmitIndexNow = async () => {
-    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow (Bing/Yandex/Naver)? Index 8-24 jam, Google via sitemap 1-7 hari. Setelah selesai, GSC akan terbuka untuk inspeksi.`)) return
+    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 1500 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.`)) return
     setBulkLoading('submit-all')
     try {
+      // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance dengan siteId) — isi field + regenerate keywords + ping IndexNow + mark Terindeks.
+      const enhanceRes = await fetch('/api/products/bulk-enhance', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ siteId: selected }),
+      })
+      const enhanceData = await enhanceRes.json()
+      if (!enhanceRes.ok) { toast.error('❌ Auto-fill SEO: ' + (enhanceData.error || 'Gagal')); return }
+      toast.success(`🪄 ${enhanceData.message}`)
+      fetchProducts(selected)
+
+      // LANGKAH 2: Submit-all (ping IndexNow lagi via rank-tracking utk record gscSubmittedAt + googleIndexed).
       const res = await fetch('/api/ruangiklan/rank-tracking', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'submit-all', siteId: selected }),
@@ -251,7 +275,7 @@ export function AdminMultiSite() {
       if (!res.ok) { toast.error('❌ IndexNow: ' + (d.error || 'Gagal')); return }
       toast.success(`✅ IndexNow: ${d.submitted} produk ${site.name} pinged (${d.okCount}/${d.totalEngines} engine OK). Bing 8-24 jam, Google via sitemap 1-7 hari.`)
       fetchProducts(selected)
-      // Trigger GSC inspection otomatis — buka GSC + mark semua "Aktif inspeksi"
+      // LANGKAH 3: Buka GSC + mark "✓ Aktif inspeksi".
       await bulkGscInspect(products.filter(p => p.isActive))
     } catch (e: any) { toast.error('❌ ' + e.message) } finally { setBulkLoading(null) }
   }

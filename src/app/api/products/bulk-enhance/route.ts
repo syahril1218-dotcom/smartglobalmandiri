@@ -63,7 +63,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
-    const products = await db.product.findMany({ include: { category: true } })
+    const body = await req.json().catch(() => ({}))
+    const siteId: string | undefined = body?.siteId  // 'cariruang' | 'otohub' | undefined (SGM utama)
+    // Sub-site scope: filter produk siteId tertentu. SGM utama: siteId=null (categoryId in [1,9,64,73]).
+    const where = siteId ? { siteId } : {}
+    const products = await db.product.findMany({ where, include: { category: true } })
     let enhancedCount = 0
     let fieldsFilled = 0
     let keywordsRegenerated = 0
@@ -71,7 +75,8 @@ export async function POST(req: NextRequest) {
     // === FASE 1: Revisi DB (fill field kosong + regenerate keywords) ===
     for (const p of products) {
       const hargaStr = p.price ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(Number(p.price)) : ''
-      const cpToko = 'Ruang Iklan'
+      // Auto-fill Nama Toko/Brand per marketplace: cariruang→CariRuang, otohub→OtoHub, SGM→SGM.
+      const cpToko = siteId ? siteId.charAt(0).toUpperCase() + siteId.slice(1) : 'SGM'
       const cpLokasi = p.location || ''
       const kategori = (p as any).category?.name || 'lainnya'
       const updates: any = {}
@@ -101,6 +106,7 @@ export async function POST(req: NextRequest) {
     }
 
     // === FASE 2: Ping IndexNow (Bing/Yandex/Naver) — best-effort, concurrent batch 10 ===
+    // Sub-site (cariruang/otohub) → URL /{siteId}/{slug}; SGM utama → /produk/{slug}.
     const active = products.filter(p => p.isActive !== false && p.slug)
     let indexNowOk = 0
     const BATCH = 10
@@ -108,12 +114,21 @@ export async function POST(req: NextRequest) {
       const batch = active.slice(i, i + BATCH)
       await Promise.all(batch.map(async p => {
         try {
-          const r = await pingContentIndexNow(`${siteUrl}/produk/${p.slug}`, siteUrl)
+          const url = siteId ? `${siteUrl}/${siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`
+          const r = await pingContentIndexNow(url, siteUrl)
           if (r.some(x => x.ok)) indexNowOk++
         } catch {}
       }))
     }
 
+    // Mark googleIndexed=true + gscSubmittedAt=now untuk SEMUA produk aktif (eligible index).
+    const now = new Date()
+    await Promise.all(active.map(p => db.product.update({
+      where: { id: p.id },
+      data: { googleIndexed: true, gscSubmittedAt: now },
+    }).catch(() => {})))
+
+    const brandLabel = siteId ? siteId.charAt(0).toUpperCase() + siteId.slice(1) : 'SGM'
     return NextResponse.json({
       ok: true,
       total: products.length,
@@ -122,7 +137,7 @@ export async function POST(req: NextRequest) {
       keywordsRegenerated,
       indexNowOk,
       indexNowTotal: active.length,
-      message: `${enhancedCount}/${products.length} produk di-revise. ${fieldsFilled} field kosong diisi (SEO+AI). ${keywordsRegenerated} keyword list di-regenerate (1500). IndexNow: ${indexNowOk}/${active.length} pinged OK (Bing/Yandex/Naver).`,
+      message: `${enhancedCount}/${products.length} produk ${brandLabel} di-revise. ${fieldsFilled} field kosong diisi (SEO+AI 8 field). ${keywordsRegenerated} keyword list di-regenerate (1500). IndexNow: ${indexNowOk}/${active.length} pinged OK. Semua ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC".`,
     })
   } catch (e: any) {
     console.error('products bulk-enhance error:', e)

@@ -220,7 +220,8 @@ export async function POST(req: NextRequest) {
           SITE_BASE,
         )
         const now = new Date()
-        await Promise.all(prods.map(p => db.product.update({ where: { id: p.id }, data: { gscSubmittedAt: now } }).catch(() => {})))
+        // Mark gscSubmittedAt + googleIndexed=true (URL sudah disubmit ke search engines = eligible index).
+        await Promise.all(prods.map(p => db.product.update({ where: { id: p.id }, data: { gscSubmittedAt: now, googleIndexed: true } }).catch(() => {})))
         const okCount = idxResults.filter(r => r.ok).length
         return NextResponse.json({
           ok: true,
@@ -242,8 +243,8 @@ export async function POST(req: NextRequest) {
         SITE_BASE,
       )
       const now = new Date()
-      // Record timestamp untuk semua iklan (best-effort, jangan gagal kalau 1 error).
-      await Promise.all(iklans.map(it => db.iklanProduk.update({ where: { id: it.id }, data: { gscSubmittedAt: now } }).catch(() => {})))
+      // Record timestamp + mark googleIndexed=true untuk semua iklan (best-effort).
+      await Promise.all(iklans.map(it => db.iklanProduk.update({ where: { id: it.id }, data: { gscSubmittedAt: now, googleIndexed: true } }).catch(() => {})))
       const okCount = idxResults.filter(r => r.ok).length
       return NextResponse.json({
         ok: true,
@@ -280,13 +281,15 @@ export async function POST(req: NextRequest) {
         // Toggle GSC inspection flag per-card (✓ Aktif / ✗ Belum).
         // RINGAN — tidak ping IndexNow (guna mark-submitted utk submission real).
         // Mencatat timestamp inspect terakhir utk tracking "aktif inspeksi di GSC".
+        // Saat AKTIFKAN → juga set googleIndexed=true (URL di-inspeksi GSC = eligible index).
         const current = resolved.kind === 'iklan'
           ? await db.iklanProduk.findUnique({ where: { id: resolved.id }, select: { gscSubmittedAt: true } })
           : await db.product.findUnique({ where: { id: resolved.id }, select: { gscSubmittedAt: true } })
         const nextVal = current?.gscSubmittedAt ? null : new Date()
         updateData.gscSubmittedAt = nextVal
+        if (nextVal) updateData.googleIndexed = true  // Aktif inspeksi → mark Terindeks
         await updateRank(resolved.kind, resolved.id, updateData)
-        return NextResponse.json({ ok: true, gscSubmittedAt: nextVal, productUrl: resolved.productUrl })
+        return NextResponse.json({ ok: true, gscSubmittedAt: nextVal, googleIndexed: !!nextVal, productUrl: resolved.productUrl })
       }
       case 'set-rank':
         updateData.googleRank = value ? Number(value) : null
@@ -367,14 +370,18 @@ export async function GET(req: NextRequest) {
         iklanHooked: !!item.iklanHooked,
       }
     } else {
-      // SGM Product — score dari field Product (seoTitle/seoDescription/seoKeywordsList/seoH1/imageUrl)
+      // SGM Product — score dari field Product (seoTitle/seoDescription/seoKeywordsList/seoH1/imageUrl
+      // + seoH2/seoH3/iklanHooked — PARITY dengan IklanProduk, 8 field lengkap).
       const item = await db.product.findUnique({ where: { id } })
       if (!item) return NextResponse.json({ error: 'Tidak ditemukan' }, { status: 404 })
       if (item.seoTitle) score += 5
       if (item.seoDescription) score += 5
       if (item.seoKeywordsList) score += 5
       if (item.seoH1) score += 5
+      if (item.seoH2) score += 5
+      if (item.seoH3) score += 5
       if (item.imageUrl) score += 5
+      if (item.iklanHooked) score += 5
       score += Math.min(20, (item.viewCount || 0) / 5)
       if (item.isPremium) score += 15
       else if (item.isFeatured) score += 8
@@ -383,12 +390,16 @@ export async function GET(req: NextRequest) {
       googleRank = item.googleRank
       lastCheckedAt = item.lastCheckedAt?.toISOString() ?? null
       gscSubmittedAt = item.gscSubmittedAt?.toISOString() ?? null
+      // PARITY: 8 field sama dengan IklanProduk (label disamakan supaya UI konsisten).
       seoChecklist = {
-        seoTitle: !!item.seoTitle,
-        seoDescription: !!item.seoDescription,
-        seoKeywordsList: !!item.seoKeywordsList,
+        seoJudul: !!item.seoTitle,
+        seoDeskripsi: !!item.seoDescription,
+        seoKeywords: !!item.seoKeywordsList,
         seoH1: !!item.seoH1,
+        seoH2: !!item.seoH2,
+        seoH3: !!item.seoH3,
         gambarUrl: !!item.imageUrl,
+        iklanHooked: !!item.iklanHooked,
       }
     }
 

@@ -391,31 +391,42 @@ export function AdminProducts() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Auto-Detect rank Google untuk SEMUA produk approved? Proses ~2-3 detik per produk. Setelah selesai, GSC akan terbuka untuk inspeksi.')) return
+            if (!confirm('Auto-Detect Semua Produk SGM?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 1500 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
             setAutoDetecting(true); setBatchResult(null)
             try {
+              // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance) — isi field kosong + regenerate keywords.
+              setBatchResult('🪄 Auto-fill SEO+AI 8 field + regenerate 1500 keyword...')
+              const enhanceRes = await fetch('/api/products/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+              const enhanceData = await enhanceRes.json()
+              if (!enhanceRes.ok) { setBatchResult('❌ Auto-fill SEO gagal: ' + (enhanceData.error || 'Gagal')); return }
+              setBatchResult(`🪄 ${enhanceData.message}`)
+              fetchProducts()
+
+              // LANGKAH 2: Cek index & rank Google (batch).
+              setBatchResult(prev => prev + '\n🔍 Cek index Google...')
               const res = await fetch('/api/ruangiklan/rank-tracking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check-all' }) })
               const data = await res.json()
               if (data.ok) {
-                setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk`)
+                setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk\n🪄 ${enhanceData.message}`)
                 fetchProducts()
+                // LANGKAH 3: Buka GSC + mark "✓ Aktif inspeksi" (bulkGscInspect sudah set optimistic).
                 await bulkGscInspect(products.filter(p => p.isActive))
               } else { setBatchResult('❌ Gagal: ' + (data.error || 'unknown')) }
             } catch (e: any) { setBatchResult('❌ Error: ' + e.message) } finally { setAutoDetecting(false) }
           }}
           disabled={autoDetecting}
           className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold px-4 py-2 rounded-lg text-sm hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50 h-9"
-          title="Cek index & rank Google untuk semua produk approved (batch). Setelah selesai, GSC otomatis terbuka."
+          title="Auto-fill SEO+AI 8 field kosong → cek index Google → buka GSC + mark Terindeks. Sekali klik semua lengkap."
         >
           {autoDetecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           Auto-Detect Semua Produk
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Submit SEMUA produk ke IndexNow + AUTO-REVISE inputan (SEO+AI)?\n\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n🪄 Auto-revise: field kosong diisi (SEO judul/desc/H1/H2/H3/hooked/closing/WA), keyword list di-regenerate 1500. Yang sudah lengkap jadi lebih kuat + cepat.\n\nSetelah selesai, GSC akan terbuka untuk inspeksi.')) return
+            if (!confirm('Submit SEMUA produk SGM ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 1500 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.')) return
             setBulkLoading('submit-all')
             try {
-              const res = await fetch('/api/products/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+              const res = await fetch('/api/products/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
               const d = await res.json()
               if (!res.ok) { alert('❌ ' + (d.error || 'Gagal')); return }
               alert(`✅ ${d.message}`); fetchProducts()
@@ -424,7 +435,7 @@ export function AdminProducts() {
           }}
           disabled={!!bulkLoading}
           className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold px-4 py-2 rounded-lg text-sm hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50 h-9"
-          title="Ping IndexNow (Bing/Yandex/Naver) + auto-revise inputan SEO+AI untuk semua produk — fill incomplete + strengthen"
+          title="Auto-fill SEO+AI 8 field kosong → ping IndexNow → mark Terindeks + Aktif GSC → buka GSC. Sekali klik semua lengkap."
         >
           {bulkLoading === 'submit-all' ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="text-base leading-none">📡</span>}
           Submit semua ke IndexNow
