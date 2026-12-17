@@ -8,7 +8,7 @@
  */
 import { useState } from 'react'
 import Link from 'next/link'
-import { MessageCircle, Share2, Copy, Check, MapPin, Star, ChevronRight, BadgeCheck } from 'lucide-react'
+import { MessageCircle, Share2, Copy, Check, MapPin, Star, ChevronRight, BadgeCheck, Eye, ShoppingBag, Tag } from 'lucide-react'
 import type { SubSiteTheme } from '@/lib/sub-sites'
 import { waMeLink, subSiteItemUrl, PUBLIC_BASE_URL } from '@/lib/sub-sites'
 import { waSiteText, ADMIN_WA } from '@/lib/wa-message'
@@ -42,6 +42,26 @@ export interface SiteProductDetailClient {
   category?: { name: string } | null
 }
 
+/** Field minimal utk render card "Produk Lainnya" (sama dgn grid landing). */
+export interface RelatedProductCard {
+  id: string
+  name: string
+  slug: string
+  price: number | bigint
+  priceMin?: number | bigint | null
+  priceMax?: number | bigint | null
+  priceLabel?: string | null
+  originalPrice?: number | bigint | null
+  imageUrl?: string | null
+  location?: string | null
+  isFeatured?: boolean
+  isPremium?: boolean
+  rating?: number
+  soldCount?: number
+  viewCount?: number
+  cpToko?: string | null
+}
+
 function priceText(p: SiteProductDetailClient): string {
   if (p.priceLabel) return p.priceLabel
   if (p.priceMin && p.priceMax) return `${formatIDR(p.priceMin)} – ${formatIDR(p.priceMax)}`
@@ -49,12 +69,26 @@ function priceText(p: SiteProductDetailClient): string {
   return formatIDR(p.price)
 }
 
+function relatedPriceText(p: RelatedProductCard): string {
+  if (p.priceLabel) return p.priceLabel
+  if (p.priceMin && p.priceMax) return `${formatIDR(Number(p.priceMin))} – ${formatIDR(Number(p.priceMax))}`
+  if (Number(p.price) === 0) return 'Call'
+  return formatIDR(Number(p.price))
+}
+
+function fmtCount(n: number): string {
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace('.0', '')}rb`
+  return String(n)
+}
+
 export function SiteProductDetailClient({
   site,
   product: p,
+  relatedProducts = [],
 }: {
   site: SubSiteTheme
   product: SiteProductDetailClient
+  relatedProducts?: RelatedProductCard[]
 }) {
   const [copied, setCopied] = useState(false)
   const url = subSiteItemUrl(site.slug, p.slug)
@@ -192,6 +226,98 @@ export function SiteProductDetailClient({
           </div>
         )}
       </main>
+
+      {/* Produk Lainnya / Produk Serupa — grid card produk lain di sub-site yg sama.
+          Match pola grid di site-landing-client.tsx (image 140px, hover spin, badge toko, engagement). */}
+      {relatedProducts.length > 0 && (
+        <section className="max-w-5xl mx-auto px-4 pb-8">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-bold text-gray-900 flex items-center gap-1.5">
+              <ChevronRight className="h-4 w-4" style={{ color: site.gradient[0] }} />
+              Produk Lainnya di {site.name}
+            </h2>
+            <Link href={site.path} className="text-xs font-medium hover:underline" style={{ color: site.gradient[0] }}>
+              Lihat semua →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            {relatedProducts.map(rp => {
+              const link = `/${site.slug}/${rp.slug}`
+              const toko = rp.cpToko || site.name
+              const disc = rp.originalPrice && Number(rp.originalPrice) > Number(rp.price) && Number(rp.price) > 0
+                ? Math.round((1 - Number(rp.price) / Number(rp.originalPrice)) * 100)
+                : 0
+              return (
+                <div
+                  key={rp.id}
+                  className="group relative flex flex-col overflow-hidden rounded-lg bg-white border border-gray-200 transition-all duration-300 hover:shadow-xl hover:-translate-y-0.5"
+                  style={{ ['--brand' as string]: site.gradient[0] }}
+                >
+                  <a href={link} className="flex flex-col flex-1">
+                    <div className="relative overflow-hidden bg-gray-50" style={{ height: '140px' }}>
+                      {rp.imageUrl ? (
+                        <div className="flex items-center justify-center h-full w-full">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={rp.imageUrl}
+                            alt={rp.name}
+                            loading="lazy"
+                            className="h-full w-full object-contain"
+                            onError={(e) => { ;(e.target as HTMLImageElement).src = `https://placehold.co/200x200/ee4d2d/white?text=${encodeURIComponent(rp.name.slice(0, 20))}` }}
+                          />
+                        </div>
+                      ) : (
+                        <div className={`flex h-full items-center justify-center text-white/70 bg-gradient-to-br ${site.gradientClass}`}>
+                          <span className="text-3xl font-black opacity-50">{site.monogram}</span>
+                        </div>
+                      )}
+                      {disc > 0 && (
+                        <div className="absolute top-0 left-0 text-white text-xs font-bold px-1.5 py-0.5 rounded-br-md" style={{ background: site.gradient[0] }}>-{disc}%</div>
+                      )}
+                      {rp.isPremium ? (
+                        <div className="absolute top-0 right-0 bg-gradient-to-r from-yellow-500 to-orange-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-bl-md">
+                          PREMIUM
+                        </div>
+                      ) : rp.isFeatured ? (
+                        <div className="absolute top-0 right-0 bg-yellow-400 text-yellow-900 text-xs font-bold px-1.5 py-0.5 rounded-bl-md">
+                          FEATURED
+                        </div>
+                      ) : null}
+                      <span className="absolute bottom-1 left-1 text-[8px] font-bold px-1.5 py-0.5 rounded text-white" style={{ background: site.gradient[1] }}>
+                        {toko.slice(0, 12)}
+                      </span>
+                    </div>
+                    <div className="flex flex-1 flex-col p-2">
+                      <div className="text-[10px] text-gray-500 mb-0.5 truncate flex items-center gap-0.5">
+                        <Tag className="h-2.5 w-2.5 flex-shrink-0" /> {toko}
+                      </div>
+                      <h3 className="text-xs text-gray-700 line-clamp-2 min-h-[2rem] leading-tight mb-1.5">{rp.name}</h3>
+                      <div className="flex items-baseline gap-1 mb-1 mt-auto">
+                        <span className="text-sm font-bold" style={{ color: site.gradient[0] }}>{relatedPriceText(rp)}</span>
+                        {disc > 0 && <span className="text-gray-400 text-[10px] line-through">{formatIDR(Number(rp.originalPrice))}</span>}
+                      </div>
+                      {rp.location && (
+                        <div className="flex items-center gap-0.5 text-[10px] text-gray-400 mt-0.5">
+                          <MapPin className="h-2.5 w-2.5" /> <span className="truncate">{rp.location.split(',')[0]}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-0.5 text-[9px] text-gray-400 mt-0.5">
+                        {rp.viewCount != null && rp.viewCount > 0 ? (
+                          <><Eye className="h-2.5 w-2.5" /> {fmtCount(rp.viewCount)} dilihat</>
+                        ) : rp.soldCount && rp.soldCount > 0 ? (
+                          <><ShoppingBag className="h-2.5 w-2.5" /> {fmtCount(rp.soldCount)} terjual</>
+                        ) : (
+                          <><BadgeCheck className="h-2.5 w-2.5" /> {site.name}</>
+                        )}
+                      </div>
+                    </div>
+                  </a>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       <footer className="border-t border-gray-200 bg-white">
         <div className="max-w-5xl mx-auto px-4 py-5 text-center text-xs text-gray-500">

@@ -80,26 +80,32 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   })
 
   if (!product) {
-    // === FALLBACK: slug tidak ada di Product (SGM) table → cek IklanProduk (Ruang Iklan / CariRuang / OtoHub).
-    // Penyebab umum: Google index URL lama `/produk/[slug]` padahal produk itu sebenarnya iklan seller
-    // (table IklanProduk), bukan produk SGM. Contoh: master-nursecall-commax-jns-12-7h4a → slug asli
-    // di IklanProduk = master-nurse-call-commax-jns-12-12-channel-original-bergaran.
-    //
+    // === FALLBACK: slug tidak ada di Product (SGM) table → cari di marketplace lain.
     // Strategi (urut paling spesifik → paling longgar):
-    // 1. Exact match slug di IklanProduk → redirect ke /ruangiklan/promo/[slug]
-    // 2. Query IklanProduk contains token unik (commax/jns/nursecall) → score overlap → redirect
-    // 3. Fallback redirect ke /ruangiklan (homepage, bukan 200 error page)
-    try {
-      const iklanExact = await db.iklanProduk.findUnique({ where: { slug } })
-      if (iklanExact && iklanExact.status === 'approved') {
-        redirect(`/ruangiklan/promo/${iklanExact.slug}`)
-      }
-    } catch (e) {
-      console.error('[produk/[slug]] exact iklan lookup error:', e)
+    // 1. Exact match slug di IklanProduk (Ruang Iklan) → redirect ke /ruangiklan/[slug]
+    // 2. Exact match slug di Product table dgn siteId cariruang/otohub → redirect ke /cariruang/[slug] atau /otohub/[slug]
+    // 3. Fuzzy match di IklanProduk (contains token unik) → redirect ke /ruangiklan/[slug-asli]
+    // 4. Fuzzy match di Product table (siteId cariruang/otohub) → redirect ke sub-site
+    // 5. Fallback redirect ke /ruangiklan (homepage, bukan 200 error page)
+    //
+    // Tujuan: Google index URL lama /produk/[slug] → re-crawl → redirect 307 → halaman asli.
+    // Tidak ada lagi HTTP 200 dgn body error (thin content penalty).
+
+    // STAGE 1: Exact match di IklanProduk (Ruang Iklan).
+    const iklanExact = await db.iklanProduk.findUnique({ where: { slug } })
+    if (iklanExact && iklanExact.status === 'approved') {
+      redirect(`/ruangiklan/${iklanExact.slug}`)
     }
 
-    // Fuzzy match: cari IklanProduk yg slug-nya contains token unik dari input slug.
-    // Token unik = length >= 3, bukan angka pure. Plus token pair (master-nursecall, commax-jns).
+    // STAGE 2: Exact match di Product table dgn siteId cariruang/otohub (sub-site marketplace).
+    const subSiteProduct = await db.product.findFirst({
+      where: { slug, siteId: { in: ['cariruang', 'otohub'] }, isActive: true },
+    })
+    if (subSiteProduct && subSiteProduct.siteId) {
+      redirect(`/${subSiteProduct.siteId}/${subSiteProduct.slug}`)
+    }
+
+    // STAGE 3: Fuzzy match di IklanProduk — cari slug yg contains token unik dari input.
     const norm = slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
     const tokens = norm.split('-').filter(Boolean)
     const uniqueTokens = tokens.filter(t => t.length >= 3 && !/^\d+$/.test(t))
@@ -108,45 +114,62 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       const pair = tokens[i] + '-' + tokens[i + 1]
       if (pair.length >= 5) tokenPairs.push(pair)
     }
-    // searchTerms: prioritaskan token unik individual (commax, jns, nursecall, master) + beberapa pair.
-    // Batasi max 8 supaya query Prisma tidak terlalu berat.
     const searchTerms = [...uniqueTokens, ...tokenPairs].slice(0, 8)
     if (searchTerms.length > 0) {
-      try {
-        const fuzzyCandidates = await db.iklanProduk.findMany({
-          where: {
-            status: 'approved',
-            OR: searchTerms.map(term => ({ slug: { contains: term } })),
-          },
-          take: 15,
-          orderBy: { updatedAt: 'desc' },
-        })
-        if (fuzzyCandidates.length > 0) {
-          // Score: overlap token (exact match) + subScore (substring match: 'nursecall' contains 'nurse')
-          const scored = fuzzyCandidates.map(c => {
-            const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
-            const overlap = tokens.filter(t => cTokens.includes(t)).length
-            let subScore = 0
-            for (const t of tokens) {
-              for (const ct of cTokens) {
-                if (ct.includes(t) || t.includes(ct)) { subScore++; break }
-              }
+      const fuzzyIklan = await db.iklanProduk.findMany({
+        where: {
+          status: 'approved',
+          OR: searchTerms.map(term => ({ slug: { contains: term } })),
+        },
+        take: 15,
+        orderBy: { updatedAt: 'desc' },
+      })
+      if (fuzzyIklan.length > 0) {
+        const scored = fuzzyIklan.map(c => {
+          const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
+          const overlap = tokens.filter(t => cTokens.includes(t)).length
+          let subScore = 0
+          for (const t of tokens) {
+            for (const ct of cTokens) {
+              if (ct.includes(t) || t.includes(ct)) { subScore++; break }
             }
-            return { slug: c.slug, score: overlap * 2 + subScore }
-          }).sort((a, b) => b.score - a.score)
-          // Threshold: score >= 6 (overlap 3 = 6, atau overlap 2 + subScore 2+).
-          // Untuk master-nursecall-commax-jns-12: overlap=4 (8) + subScore=5 = 13 → match.
-          if (scored[0] && scored[0].score >= 6) {
-            redirect(`/ruangiklan/promo/${scored[0].slug}`)
           }
+          return { slug: c.slug, score: overlap * 2 + subScore }
+        }).sort((a, b) => b.score - a.score)
+        if (scored[0] && scored[0].score >= 6) {
+          redirect(`/ruangiklan/${scored[0].slug}`)
         }
-      } catch (e) {
-        console.error('[produk/[slug]] fuzzy iklan lookup error:', e)
+      }
+
+      // STAGE 4: Fuzzy match di Product table (siteId cariruang/otohub).
+      const fuzzySubSite = await db.product.findMany({
+        where: {
+          isActive: true,
+          siteId: { in: ['cariruang', 'otohub'] },
+          OR: searchTerms.map(term => ({ slug: { contains: term } })),
+        },
+        take: 15,
+        orderBy: { updatedAt: 'desc' },
+      })
+      if (fuzzySubSite.length > 0) {
+        const scored = fuzzySubSite.map(c => {
+          const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
+          const overlap = tokens.filter(t => cTokens.includes(t)).length
+          let subScore = 0
+          for (const t of tokens) {
+            for (const ct of cTokens) {
+              if (ct.includes(t) || t.includes(ct)) { subScore++; break }
+            }
+          }
+          return { slug: c.slug, siteId: c.siteId!, score: overlap * 2 + subScore }
+        }).sort((a, b) => b.score - a.score)
+        if (scored[0] && scored[0].score >= 6) {
+          redirect(`/${scored[0].siteId}/${scored[0].slug}`)
+        }
       }
     }
 
-    // Kalau tetap tidak ketemu → redirect ke homepage Ruang Iklan (jangan render 200 error page).
-    // Ini mencegah Google index page "Produk Tidak Ditemukan" sbg thin content.
+    // STAGE 5: Fallback redirect ke homepage Ruang Iklan (jangan render 200 error page).
     redirect('/ruangiklan')
   }
 
