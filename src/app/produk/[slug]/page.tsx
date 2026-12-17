@@ -105,6 +105,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     // Ambil 6 token pertama sbg prefix pencarian (cukup spesifik utk nursecall-commax-jns-12)
     const prefix = tokens.slice(0, 6).join('-')
     if (prefix.length >= 8) {
+      // Strategi 1: startsWith prefix + contains 4-token gabungan (cepat, index-friendly).
       const candidates = await db.iklanProduk.findMany({
         where: {
           status: 'approved',
@@ -116,15 +117,54 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         take: 5,
         orderBy: { approvedAt: 'desc' },
       }).catch(() => [])
-      // Pilih kandidat dgn similarity tertinggi (overlap token terbanyak).
       if (candidates.length > 0) {
         const scored = candidates.map(c => {
           const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
           const overlap = tokens.filter(t => cTokens.includes(t)).length
           return { slug: c.slug, score: overlap }
         }).sort((a, b) => b.score - a.score)
-        if (scored[0].score >= 3) {  // minimal 3 token cocok
+        if (scored[0].score >= 3) {
           redirect(`/ruangiklan/promo/${scored[0].slug}`)
+        }
+      }
+
+      // Strategi 2 (jika strategi 1 gagal — mis. 'nursecall' vs 'nurse-call' beda token):
+      // Query IklanProduk yg slug-nya contains token unik individual (commax, jns, jns-12, nursecall,
+      // nurse, call). Lalu score overlap token. Ini tangani kasus slug input dipendek/diubah.
+      // Token unik = token dgn length >= 3, exclude angka pendek (mis. '12' tetap dipakai sbg pair).
+      const uniqueTokens = tokens.filter(t => t.length >= 3 && !/^\d+$/.test(t))
+      const tokenPairs = []
+      for (let i = 0; i < tokens.length - 1; i++) {
+        const pair = tokens[i] + '-' + tokens[i + 1]
+        if (pair.length >= 5) tokenPairs.push(pair)
+      }
+      const searchTerms = [...uniqueTokens, ...tokenPairs].slice(0, 6)  // batasi utk performance
+      if (searchTerms.length > 0) {
+        const fuzzyCandidates = await db.iklanProduk.findMany({
+          where: {
+            status: 'approved',
+            OR: searchTerms.map(term => ({ slug: { contains: term } })),
+          },
+          take: 10,
+          orderBy: { approvedAt: 'desc' },
+        }).catch(() => [])
+        if (fuzzyCandidates.length > 0) {
+          const scored = fuzzyCandidates.map(c => {
+            const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
+            const overlap = tokens.filter(t => cTokens.includes(t)).length
+            // Bonus score: cek apakah token input ada sbg substring di token asli (mis. 'nursecall' di 'nurse-call' → 'nurse'+'call' match parsial)
+            let subScore = 0
+            for (const t of tokens) {
+              for (const ct of cTokens) {
+                if (ct.includes(t) || t.includes(ct)) { subScore++; break }
+              }
+            }
+            return { slug: c.slug, score: overlap + subScore }
+          }).sort((a, b) => b.score - a.score)
+          // Threshold lebih tinggi (score >= 4) karena subScore bisa inflate.
+          if (scored[0].score >= 4) {
+            redirect(`/ruangiklan/promo/${scored[0].slug}`)
+          }
         }
       }
     }
