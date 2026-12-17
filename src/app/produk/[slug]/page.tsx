@@ -85,87 +85,63 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     // (table IklanProduk), bukan produk SGM. Contoh: master-nursecall-commax-jns-12-7h4a → slug asli
     // di IklanProduk = master-nurse-call-commax-jns-12-12-channel-original-bergaran.
     //
-    // Strategi:
-    // 1. Exact match slug di IklanProduk (status approved) → redirect 301 ke /ruangiklan/promo/[slug]
-    // 2. Fuzzy match: normalisasi slug (hapus suffix random "-7h4a", lowercase, strip non-alnum)
-    //    → cari IklanProduk yg slug-normalized-nya STARTS WITH slug input atau sebaliknya → redirect 301
-    // 3. Kalau tetap tidak ketemu → redirect 301 ke /ruangiklan (homepage Ruang Iklan, bukan 404 error)
-    //    supaya user tetap mendarat di halaman relevan + Google tidak index page error 200.
-    const iklanExact = await db.iklanProduk.findUnique({ where: { slug } }).catch(() => null)
-    if (iklanExact && iklanExact.status === 'approved') {
-      redirect(`/ruangiklan/promo/${iklanExact.slug}`)
+    // Strategi (urut paling spesifik → paling longgar):
+    // 1. Exact match slug di IklanProduk → redirect ke /ruangiklan/promo/[slug]
+    // 2. Query IklanProduk contains token unik (commax/jns/nursecall) → score overlap → redirect
+    // 3. Fallback redirect ke /ruangiklan (homepage, bukan 200 error page)
+    try {
+      const iklanExact = await db.iklanProduk.findUnique({ where: { slug } })
+      if (iklanExact && iklanExact.status === 'approved') {
+        redirect(`/ruangiklan/promo/${iklanExact.slug}`)
+      }
+    } catch (e) {
+      console.error('[produk/[slug]] exact iklan lookup error:', e)
     }
 
-    // Fuzzy: normalisasi slug input + cari IklanProduk yg slug-nya mengandung token unik dari input.
-    // Contoh: 'master-nursecall-commax-jns-12-7h4a' → token unik = 'master-nursecall-commax-jns-12'
-    // → match IklanProduk.slug yg startsWith 'master-nurse-call-commax-jns-12'.
+    // Fuzzy match: cari IklanProduk yg slug-nya contains token unik dari input slug.
+    // Token unik = length >= 3, bukan angka pure. Plus token pair (master-nursecall, commax-jns).
     const norm = slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-    // Buang suffix random pendek di akhir (4-8 char alfanumerik tanpa makna, mis. -7h4a, -ab12cd)
     const tokens = norm.split('-').filter(Boolean)
-    // Ambil 6 token pertama sbg prefix pencarian (cukup spesifik utk nursecall-commax-jns-12)
-    const prefix = tokens.slice(0, 6).join('-')
-    if (prefix.length >= 8) {
-      // Strategi 1: startsWith prefix + contains 4-token gabungan (cepat, index-friendly).
-      const candidates = await db.iklanProduk.findMany({
-        where: {
-          status: 'approved',
-          OR: [
-            { slug: { startsWith: prefix } },
-            { slug: { contains: tokens.slice(0, 4).join('-') } },
-          ],
-        },
-        take: 5,
-        orderBy: { approvedAt: 'desc' },
-      }).catch(() => [])
-      if (candidates.length > 0) {
-        const scored = candidates.map(c => {
-          const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
-          const overlap = tokens.filter(t => cTokens.includes(t)).length
-          return { slug: c.slug, score: overlap }
-        }).sort((a, b) => b.score - a.score)
-        if (scored[0].score >= 3) {
-          redirect(`/ruangiklan/promo/${scored[0].slug}`)
-        }
-      }
-
-      // Strategi 2 (jika strategi 1 gagal — mis. 'nursecall' vs 'nurse-call' beda token):
-      // Query IklanProduk yg slug-nya contains token unik individual (commax, jns, jns-12, nursecall,
-      // nurse, call). Lalu score overlap token. Ini tangani kasus slug input dipendek/diubah.
-      // Token unik = token dgn length >= 3, exclude angka pendek (mis. '12' tetap dipakai sbg pair).
-      const uniqueTokens = tokens.filter(t => t.length >= 3 && !/^\d+$/.test(t))
-      const tokenPairs: string[] = []
-      for (let i = 0; i < tokens.length - 1; i++) {
-        const pair = tokens[i] + '-' + tokens[i + 1]
-        if (pair.length >= 5) tokenPairs.push(pair)
-      }
-      const searchTerms = [...uniqueTokens, ...tokenPairs].slice(0, 6)  // batasi utk performance
-      if (searchTerms.length > 0) {
+    const uniqueTokens = tokens.filter(t => t.length >= 3 && !/^\d+$/.test(t))
+    const tokenPairs: string[] = []
+    for (let i = 0; i < tokens.length - 1; i++) {
+      const pair = tokens[i] + '-' + tokens[i + 1]
+      if (pair.length >= 5) tokenPairs.push(pair)
+    }
+    // searchTerms: prioritaskan token unik individual (commax, jns, nursecall, master) + beberapa pair.
+    // Batasi max 8 supaya query Prisma tidak terlalu berat.
+    const searchTerms = [...uniqueTokens, ...tokenPairs].slice(0, 8)
+    if (searchTerms.length > 0) {
+      try {
         const fuzzyCandidates = await db.iklanProduk.findMany({
           where: {
             status: 'approved',
             OR: searchTerms.map(term => ({ slug: { contains: term } })),
           },
-          take: 10,
-          orderBy: { approvedAt: 'desc' },
-        }).catch(() => [])
+          take: 15,
+          orderBy: { updatedAt: 'desc' },
+        })
         if (fuzzyCandidates.length > 0) {
+          // Score: overlap token (exact match) + subScore (substring match: 'nursecall' contains 'nurse')
           const scored = fuzzyCandidates.map(c => {
             const cTokens = c.slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').filter(Boolean)
             const overlap = tokens.filter(t => cTokens.includes(t)).length
-            // Bonus score: cek apakah token input ada sbg substring di token asli (mis. 'nursecall' di 'nurse-call' → 'nurse'+'call' match parsial)
             let subScore = 0
             for (const t of tokens) {
               for (const ct of cTokens) {
                 if (ct.includes(t) || t.includes(ct)) { subScore++; break }
               }
             }
-            return { slug: c.slug, score: overlap + subScore }
+            return { slug: c.slug, score: overlap * 2 + subScore }
           }).sort((a, b) => b.score - a.score)
-          // Threshold lebih tinggi (score >= 4) karena subScore bisa inflate.
-          if (scored[0].score >= 4) {
+          // Threshold: score >= 6 (overlap 3 = 6, atau overlap 2 + subScore 2+).
+          // Untuk master-nursecall-commax-jns-12: overlap=4 (8) + subScore=5 = 13 → match.
+          if (scored[0] && scored[0].score >= 6) {
             redirect(`/ruangiklan/promo/${scored[0].slug}`)
           }
         }
+      } catch (e) {
+        console.error('[produk/[slug]] fuzzy iklan lookup error:', e)
       }
     }
 
