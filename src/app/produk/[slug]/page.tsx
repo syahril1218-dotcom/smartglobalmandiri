@@ -133,7 +133,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       // nurse, call). Lalu score overlap token. Ini tangani kasus slug input dipendek/diubah.
       // Token unik = token dgn length >= 3, exclude angka pendek (mis. '12' tetap dipakai sbg pair).
       const uniqueTokens = tokens.filter(t => t.length >= 3 && !/^\d+$/.test(t))
-      const tokenPairs = []
+      const tokenPairs: string[] = []
       for (let i = 0; i < tokens.length - 1; i++) {
         const pair = tokens[i] + '-' + tokens[i + 1]
         if (pair.length >= 5) tokenPairs.push(pair)
