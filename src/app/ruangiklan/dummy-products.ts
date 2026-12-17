@@ -24,6 +24,7 @@ export interface ShowcaseItem {
   sold?: number | null   // sgm: soldCount (real, label "terjual"). iklan/dummy: null
   createdAt?: string | Date   // tanggal input produk (untuk sort "Tanggal Input" di admin)
   priceLabel?: string | null  // CALL | Tanyakan | Diskusikan | Konsultasikan (null = pakai price)
+  gscSubmittedAt?: string | Date | null // timestamp terakhir inspect di GSC (null = ✗ Belum, ada = ✓ Aktif)
 }
 
 export interface DummyProduct {

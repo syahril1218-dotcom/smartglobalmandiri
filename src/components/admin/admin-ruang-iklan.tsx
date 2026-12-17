@@ -272,8 +272,9 @@ export function AdminRuangIklan() {
   }
 
   // 📥 Auto-Detect Semua Produk (batch) — cek index/rank semua produk approved
+  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "Aktif inspeksi").
   const handleAutoDetectAll = async () => {
-    if (!confirm('Auto-Detect rank Google untuk SEMUA produk approved? Proses ~2-3 detik per produk.')) return
+    if (!confirm('Auto-Detect rank Google untuk SEMUA produk approved? Proses ~2-3 detik per produk. Setelah selesai, GSC akan terbuka untuk inspeksi.')) return
     setAutoDetecting('all')
     setBatchResult(null)
     try {
@@ -286,6 +287,7 @@ export function AdminRuangIklan() {
       if (data.ok) {
         setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk`)
         loadItems()
+        await bulkGscInspect()
       } else {
         setBatchResult('❌ Gagal: ' + (data.error || 'unknown'))
       }
@@ -306,6 +308,40 @@ export function AdminRuangIklan() {
       // Fallback: prompt
       prompt('Copy link produk ini:', url)
     }
+  }
+
+  // Toggle GSC inspection per-card (✓ Aktif / ✗ Belum) — ringan, tidak ping IndexNow.
+  // Source 'sgm' → kind='sgm' (Product table); 'iklan' → kind='iklan' (IklanProduk table).
+  const handleToggleGsc = async (item: { id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' }) => {
+    try {
+      const res = await fetch('/api/ruangiklan/rank-tracking', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id, action: 'toggle-gsc', kind: item.source === 'sgm' ? 'sgm' : 'iklan' }),
+      })
+      const d = await res.json()
+      if (!res.ok) { alert('❌ ' + (d.error || 'Gagal')); return }
+      const nextVal = d.gscSubmittedAt || null
+      // Update items state (parent list) — gscSubmittedAt per item.
+      setItems(prev => prev.map(x => x.id === item.id ? { ...x, gscSubmittedAt: nextVal } : x))
+      alert(`${nextVal ? '✓ Aktif' : '✗ Belum'} inspeksi GSC — ${item.namaProduk}`)
+    } catch (e: any) { alert('❌ ' + e.message) }
+  }
+
+  // Bulk GSC inspect — buka GSC + mark semua produk sebagai "Aktif inspeksi".
+  // Dipanggil setelah Auto-Detect Semua Produk / Submit semua ke IndexNow selesai.
+  const GSC_PROPERTY_RI = 'https://smartglobalmandiri.com/'
+  const gscUrlRI = () => `https://search.google.com/search-console?resource_id=${encodeURIComponent(GSC_PROPERTY_RI)}`
+  const bulkGscInspect = async () => {
+    const approvedItems = items.filter(i => i.status === 'approved')
+    if (approvedItems.length === 0) return
+    // Mark semua sebagai gscSubmittedAt=now secara optimistic (submit-all API sudah persist ke DB).
+    const nowIso = new Date().toISOString()
+    setItems(prev => prev.map(x => x.status === 'approved' ? { ...x, gscSubmittedAt: nowIso } : x))
+    // Copy URL produk pertama ke clipboard + buka GSC
+    const firstUrl = `https://smartglobalmandiri.com/ruangiklan/${approvedItems[0].slug}`
+    try { await navigator.clipboard.writeText(firstUrl) } catch {}
+    window.open(gscUrlRI(), '_blank', 'noopener,noreferrer')
+    alert(`🔍 GSC dibuka — ${approvedItems.length} iklan Ruang Iklan ditandai "Aktif inspeksi". URL produk pertama tersalin: ${firstUrl}`)
   }
 
   const pendingCount = items.filter(i => i.status === 'pending').length
@@ -360,7 +396,7 @@ export function AdminRuangIklan() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Submit SEMUA iklan approved ke IndexNow + AUTO-REVISE inputan 5 tab?\n\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n🪄 Auto-revise: field kosong diisi (SEO judul/desc/H1/H2/H3/hooked/closing/WA + CP default), keyword list di-regenerate 1500. Yang sudah lengkap jadi lebih kuat + cepat.')) return
+            if (!confirm('Submit SEMUA iklan approved ke IndexNow + AUTO-REVISE inputan 5 tab?\n\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n🪄 Auto-revise: field kosong diisi (SEO judul/desc/H1/H2/H3/hooked/closing/WA + CP default), keyword list di-regenerate 1500. Yang sudah lengkap jadi lebih kuat + cepat.\n\nSetelah selesai, GSC akan terbuka untuk inspeksi.')) return
             setBulkLoading('submit-all-iklan')
             try {
               // 1) Ping IndexNow (Bing/Yandex/Naver)
@@ -375,6 +411,8 @@ export function AdminRuangIklan() {
               if (!res2.ok) { toast.error('❌ Auto-revise: ' + (d2.error || 'Gagal')); return }
               toast.success(`🪄 Auto-revise: ${d2.message}`)
               loadItems()
+              // 3) Trigger GSC inspection otomatis — buka GSC + mark semua "Aktif inspeksi"
+              await bulkGscInspect()
             } catch (e: any) { toast.error('❌ ' + e.message) } finally { setBulkLoading(null) }
           }}
           disabled={!!bulkLoading}
@@ -597,6 +635,7 @@ export function AdminRuangIklan() {
         onRank={(it) => setRankItem(it)}
         onAutoDetectRank={handleAutoDetectRank}
         onCopyLink={handleCopyLink}
+        onToggleGsc={handleToggleGsc}
         onEditSgm={handleEditSgm}
         autoDetecting={autoDetecting}
         copyLinkId={copyLinkId}

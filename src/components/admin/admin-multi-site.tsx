@@ -49,6 +49,7 @@ interface Product {
   soldCount?: number | null
   seoKeywordsList?: string | null
   googleIndexed?: boolean | null
+  gscSubmittedAt?: string | null // timestamp terakhir inspect di GSC (null = ✗ Belum, ada = ✓ Aktif)
   category?: { name: string; slug?: string } | null
 }
 
@@ -217,8 +218,9 @@ export function AdminMultiSite() {
   }
 
   // Auto-Detect Semua Produk (cek index + rank Google) — site-scoped.
+  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "Aktif inspeksi").
   const handleAutoDetectAll = async () => {
-    if (!confirm(`Auto-Detect rank Google untuk SEMUA produk ${site.name} yang aktif? Proses ~2-3 detik per produk.`)) return
+    if (!confirm(`Auto-Detect rank Google untuk SEMUA produk ${site.name} yang aktif? Proses ~2-3 detik per produk. Setelah selesai, GSC akan terbuka untuk inspeksi.`)) return
     setAutoDetecting('all'); setBatchResult(null)
     try {
       const res = await fetch('/api/ruangiklan/rank-tracking', {
@@ -229,13 +231,16 @@ export function AdminMultiSite() {
       if (data.ok) {
         setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk ${site.name}`)
         fetchProducts(selected)
+        // Trigger GSC inspection otomatis — buka GSC + mark semua "Aktif inspeksi"
+        await bulkGscInspect(products.filter(p => p.isActive))
       } else { setBatchResult('❌ Gagal: ' + (data.error || 'unknown')) }
     } catch (e: any) { setBatchResult('❌ Error: ' + e.message) } finally { setAutoDetecting(null) }
   }
 
   // Submit semua ke IndexNow (Bing/Yandex/Naver) — site-scoped.
+  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "Aktif inspeksi").
   const handleSubmitIndexNow = async () => {
-    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow (Bing/Yandex/Naver)? Index 8-24 jam, Google via sitemap 1-7 hari.`)) return
+    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow (Bing/Yandex/Naver)? Index 8-24 jam, Google via sitemap 1-7 hari. Setelah selesai, GSC akan terbuka untuk inspeksi.`)) return
     setBulkLoading('submit-all')
     try {
       const res = await fetch('/api/ruangiklan/rank-tracking', {
@@ -245,6 +250,9 @@ export function AdminMultiSite() {
       const d = await res.json()
       if (!res.ok) { toast.error('❌ IndexNow: ' + (d.error || 'Gagal')); return }
       toast.success(`✅ IndexNow: ${d.submitted} produk ${site.name} pinged (${d.okCount}/${d.totalEngines} engine OK). Bing 8-24 jam, Google via sitemap 1-7 hari.`)
+      fetchProducts(selected)
+      // Trigger GSC inspection otomatis — buka GSC + mark semua "Aktif inspeksi"
+      await bulkGscInspect(products.filter(p => p.isActive))
     } catch (e: any) { toast.error('❌ ' + e.message) } finally { setBulkLoading(null) }
   }
 
@@ -316,6 +324,50 @@ export function AdminMultiSite() {
     try { await navigator.clipboard.writeText(publicUrl(p)) } catch {}
     window.open(gscUrl(), '_blank', 'noopener,noreferrer')
     setGscCopiedId(p.id); setTimeout(() => setGscCopiedId(null), 2000)
+  }
+
+  // Toggle GSC inspection per-card (✓ Aktif / ✗ Belum) — ringan, tidak ping IndexNow.
+  // Mencatat timestamp inspect terakhir untuk tracking "aktif inspeksi di GSC".
+  const toggleGscInspection = async (p: Product) => {
+    setSettingsBusy(`${p.id}-gsc`)
+    try {
+      const res = await fetch('/api/ruangiklan/rank-tracking', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: p.id, action: 'toggle-gsc', kind: 'sgm' }),
+      })
+      const d = await res.json()
+      if (!res.ok) { toast.error('❌ ' + (d.error || 'Gagal')); return }
+      const nextVal = d.gscSubmittedAt || null
+      setProducts(prev => prev.map(x => x.id === p.id ? { ...x, gscSubmittedAt: nextVal } : x))
+      if (settingsItem?.id === p.id) setSettingsItem({ ...p, gscSubmittedAt: nextVal })
+      toast.success(`${nextVal ? '✓ Aktif' : '✗ Belum'} inspeksi GSC — ${p.name}`)
+    } catch (e: any) { toast.error('❌ ' + e.message) } finally { setSettingsBusy(null) }
+  }
+
+  // Bulk GSC inspect — buka GSC + mark semua produk sebagai "Aktif inspeksi".
+  // Dipanggil setelah Auto-Detect Semua Produk / Submit semua ke IndexNow selesai.
+  // User flow: klik tombol → semua URL ter-catat gscSubmittedAt=now → GSC terbuka di tab baru utk paste URL.
+  const bulkGscInspect = async (productList: Product[]) => {
+    if (productList.length === 0) return
+    // Mark semua sebagai gscSubmittedAt=now via submit-all (API sudah handle ini + ping IndexNow).
+    // Tapi kalau dipanggil dari Auto-Detect (tidak ping IndexNow), cukup toggle each card ringan.
+    // Strategi: tandai semua card "Aktif" secara optimistic + buka GSC tab utk inspeksi manual.
+    setProducts(prev => prev.map(x => {
+      const match = productList.find(p => p.id === x.id)
+      return match ? { ...x, gscSubmittedAt: new Date().toISOString() } : x
+    }))
+    // Copy URL produk pertama ke clipboard + buka GSC
+    const firstUrl = publicUrl(productList[0])
+    try { await navigator.clipboard.writeText(firstUrl) } catch {}
+    window.open(gscUrl(), '_blank', 'noopener,noreferrer')
+    toast.success(`🔍 GSC dibuka — ${productList.length} produk ${site.name} ditandai "Aktif inspeksi". URL produk pertama tersalin: ${firstUrl}`)
+  }
+
+  // Auto-fill Nama Toko/Brand — default ke nama marketplace kalau cpToko kosong.
+  // Input di Ruang Iklan → "Ruang Iklan", Produk SGM → "SGM", CariRuang → "CariRuang", OtoHub → "OtoHub".
+  const marketplaceBrand = (p: Product): string => {
+    if (p.cpToko && p.cpToko.trim()) return p.cpToko.trim()
+    return site.name
   }
 
   // Auto-detect rank Google untuk 1 produk
@@ -544,8 +596,8 @@ export function AdminMultiSite() {
                   <div className="p-2 flex flex-col flex-1">
                     <h4 className="text-[11px] font-bold text-gray-800 line-clamp-2 min-h-[1.6rem] leading-tight">{p.name}</h4>
                     <div className="text-[10px] font-bold mt-0.5" style={{ color: site.gradient[0] }}>{priceText(p)}</div>
-                    <div className="text-[9px] text-gray-400 truncate flex items-center gap-0.5">
-                      <Tag className="h-2 w-2 flex-shrink-0" /> {p.cpToko || p.cpNama || site.name}
+                    <div className="text-[9px] text-gray-400 truncate flex items-center gap-0.5" title="Nama Toko/Brand — auto-fill dari marketplace">
+                      <Tag className="h-2 w-2 flex-shrink-0" /> {marketplaceBrand(p)}
                     </div>
 
                     {/* Views + sold */}
@@ -615,6 +667,17 @@ export function AdminMultiSite() {
                       {p.googleIndexed === true && <span className="text-[9px] text-green-600 font-semibold">✓ Terindeks</span>}
                       {p.googleIndexed === false && <span className="text-[9px] text-red-500 font-semibold">✗ Belum</span>}
                     </div>
+
+                    {/* GSC inspection status — toggle ✓ Aktif / ✗ Belum */}
+                    <button
+                      onClick={() => toggleGscInspection(p)}
+                      disabled={settingsBusy === `${p.id}-gsc`}
+                      className={`mt-1 w-full text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center justify-center gap-0.5 disabled:opacity-50 ${p.gscSubmittedAt ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
+                      title={p.gscSubmittedAt ? `Aktif inspeksi GSC — terakhir: ${new Date(p.gscSubmittedAt).toLocaleString('id-ID')}. Klik untuk nonaktifkan.` : 'Belum di-inspeksi GSC. Klik untuk aktifkan.'}
+                    >
+                      {settingsBusy === `${p.id}-gsc` ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Search className="h-2.5 w-2.5" />}
+                      {p.gscSubmittedAt ? '✓ Aktif inspeksi GSC' : '✗ Belum inspeksi GSC'}
+                    </button>
                   </div>
                 </div>
                 )

@@ -276,6 +276,18 @@ export async function POST(req: NextRequest) {
         await updateRank(resolved.kind, resolved.id, updateData)
         return NextResponse.json({ ok: true, indexNow: idxResults, productUrl: resolved.productUrl })
       }
+      case 'toggle-gsc': {
+        // Toggle GSC inspection flag per-card (✓ Aktif / ✗ Belum).
+        // RINGAN — tidak ping IndexNow (guna mark-submitted utk submission real).
+        // Mencatat timestamp inspect terakhir utk tracking "aktif inspeksi di GSC".
+        const current = resolved.kind === 'iklan'
+          ? await db.iklanProduk.findUnique({ where: { id: resolved.id }, select: { gscSubmittedAt: true } })
+          : await db.product.findUnique({ where: { id: resolved.id }, select: { gscSubmittedAt: true } })
+        const nextVal = current?.gscSubmittedAt ? null : new Date()
+        updateData.gscSubmittedAt = nextVal
+        await updateRank(resolved.kind, resolved.id, updateData)
+        return NextResponse.json({ ok: true, gscSubmittedAt: nextVal, productUrl: resolved.productUrl })
+      }
       case 'set-rank':
         updateData.googleRank = value ? Number(value) : null
         break

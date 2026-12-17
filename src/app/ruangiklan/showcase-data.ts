@@ -56,6 +56,7 @@ export async function getShowcaseItems(): Promise<ShowcaseItem[]> {
       select: {
         id: true, name: true, slug: true, price: true, originalPrice: true,
         imageUrl: true, categoryId: true, location: true, isFeatured: true, isPremium: true, soldCount: true, viewCount: true, createdAt: true, priceLabel: true,
+        gscSubmittedAt: true,
       },
     }),
     db.iklanProduk.findMany({
@@ -66,6 +67,7 @@ export async function getShowcaseItems(): Promise<ShowcaseItem[]> {
         id: true, slug: true, namaProduk: true, kategori: true, harga: true, hargaCoret: true,
         gambarUrl: true, cpToko: true, cpNama: true, cpLokasi: true, seoH1: true,
         isFeatured: true, isPremium: true, viewCount: true, createdAt: true, priceLabel: true,
+        gscSubmittedAt: true,
       },
     }),
   ])
@@ -89,6 +91,7 @@ export async function getShowcaseItems(): Promise<ShowcaseItem[]> {
       views: p.viewCount,
       createdAt: p.createdAt,
       priceLabel: p.priceLabel,
+      gscSubmittedAt: p.gscSubmittedAt,
     })),
     ...iklan.map(it => ({
       id: it.id,
@@ -108,6 +111,7 @@ export async function getShowcaseItems(): Promise<ShowcaseItem[]> {
       sold: null,
       createdAt: it.createdAt,
       priceLabel: it.priceLabel,
+      gscSubmittedAt: it.gscSubmittedAt,
     })),
   ]
 

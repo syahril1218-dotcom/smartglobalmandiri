@@ -19,6 +19,7 @@ interface ShowcaseSeoItem {
   sold?: number | null
   createdAt?: string | Date   // tanggal input produk (sort "Tanggal Input")
   priceLabel?: string | null  // CALL | Tanyakan | Diskusikan | Konsultasikan (null = pakai price)
+  gscSubmittedAt?: string | null // timestamp terakhir inspect di GSC (null = ✗ Belum, ada = ✓ Aktif)
 }
 interface Summary {
   total: number; indexable: number; base64: number; none: number
@@ -46,6 +47,7 @@ interface ShowcaseGalleryProps {
   onRank: (item: { id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' }) => void
   onAutoDetectRank: (item: { id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' }) => void
   onCopyLink: (item: { id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' }) => void
+  onToggleGsc?: (item: { id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' }) => void  // toggle ✓ Aktif / ✗ Belum inspeksi GSC
   onEditSgm: (it: { id: string; name?: string }) => void   // SGM Edit → parent buka EditFormModal kind='sgm' (form IDENTIK seller)
   autoDetecting: string | null
   copyLinkId: string | null
@@ -77,9 +79,16 @@ const gscUrl = () =>
 export function RuangIklanShowcaseGallery(props: ShowcaseGalleryProps) {
   const {
     iklanItems, onEdit, onAdd, onDelete,
-    onToggleFeatured, onTogglePremium, onRank, onAutoDetectRank, onCopyLink, onEditSgm,
+    onToggleFeatured, onTogglePremium, onRank, onAutoDetectRank, onCopyLink, onToggleGsc, onEditSgm,
     autoDetecting, copyLinkId, refreshKey, query, sort,
   } = props
+
+  // Auto-fill Nama Toko/Brand — default ke "Ruang Iklan" kalau toko kosong.
+  // Input di Ruang Iklan → brand default "Ruang Iklan" (atau cpToko seller kalau ada).
+  const marketplaceBrand = (it: ShowcaseSeoItem): string => {
+    if (it.toko && it.toko.trim()) return it.toko.trim()
+    return 'Ruang Iklan'
+  }
 
   const [items, setItems] = useState<ShowcaseSeoItem[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -370,8 +379,8 @@ export function RuangIklanShowcaseGallery(props: ShowcaseGalleryProps) {
             <div className="p-2 flex flex-col flex-1">
               <h4 className="text-[11px] font-bold text-gray-800 line-clamp-2 min-h-[1.6rem] leading-tight">{it.name}</h4>
               <div className="text-[10px] text-brand font-bold mt-0.5">{it.priceLabel ? `📞 ${it.priceLabel}` : rupiah(it.price)}</div>
-              <div className="text-[9px] text-gray-400 truncate flex items-center gap-0.5">
-                <Tag className="h-2 w-2 flex-shrink-0" /> {it.toko}
+              <div className="text-[9px] text-gray-400 truncate flex items-center gap-0.5" title="Nama Toko/Brand — auto-fill 'Ruang Iklan' jika kosong">
+                <Tag className="h-2 w-2 flex-shrink-0" /> {marketplaceBrand(it)}
               </div>
 
               {/* Views per produk — iklan & sgm: viewCount (real). sgm juga tampil soldCount.
@@ -468,6 +477,19 @@ export function RuangIklanShowcaseGallery(props: ShowcaseGalleryProps) {
                   </button>
                 </div>
               )}
+
+              {/* GSC inspection status — toggle ✓ Aktif / ✗ Belum (untuk SEMUA source: iklan & sgm). */}
+              {onToggleGsc && it.source !== 'dummy' && (
+                <button
+                  onClick={() => onToggleGsc({ id: it.id, slug: it.slug, namaProduk: it.name, source: it.source as 'iklan' | 'sgm' })}
+                  className={`mt-1 w-full text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center justify-center gap-0.5 ${it.gscSubmittedAt ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
+                  title={it.gscSubmittedAt ? `Aktif inspeksi GSC — terakhir: ${new Date(it.gscSubmittedAt).toLocaleString('id-ID')}. Klik untuk nonaktifkan.` : 'Belum di-inspeksi GSC. Klik untuk aktifkan.'}
+                >
+                  <Search className="h-2.5 w-2.5" />
+                  {it.gscSubmittedAt ? '✓ Aktif inspeksi GSC' : '✗ Belum inspeksi GSC'}
+                </button>
+              )}
+
               {/* ex-CONTOH sudah dimigrasi ke IklanProduk → muncul sebagai source 'iklan' (editable). */}
             </div>
           </div>
