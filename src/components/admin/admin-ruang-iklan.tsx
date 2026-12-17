@@ -1206,7 +1206,19 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                       <option value="">— Pilih kategori —</option>
                       {cats.map((c: any) => <option key={c.id} value={c.name}>{c.name}</option>)}
                       {cats.length === 0 && KATEGORI.map(k => <option key={k} value={k}>{k}</option>)}
+                      {/* Fallback: kalau kategori produk saat ini TIDAK ADA di dynamic cats (legacy/mismatch),
+                          tampilkan sebagai option terpisah supaya bisa dipindahkan ke kategori baru. */}
+                      {form.kategori && !cats.some((c: any) => c.name === form.kategori) && !KATEGORI.includes(form.kategori) && (
+                        <option value={form.kategori} className="bg-amber-50 text-amber-700">⚠️ {form.kategori} (lama — pindahkan)</option>
+                      )}
                     </select>
+                    {/* Bantu pindah: kalau kategori saat ini tidak ada di list, tampilkan tombol "Import" utk tambah kategori tsb ke list. */}
+                    {form.kategori && !cats.some((c: any) => c.name === form.kategori) && (
+                      <div className="mt-1.5 flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded p-1.5">
+                        <span className="text-[10px] text-amber-700 flex-1">Kategori "{form.kategori}" belum ada di list Ruang Iklan.</span>
+                        <button type="button" onClick={() => { setNewCat(form.kategori); setTimeout(() => addCatLocal(), 50) }} disabled={catBusy} className="text-[10px] bg-amber-600 hover:bg-amber-700 text-white px-2 py-1 rounded disabled:opacity-50 whitespace-nowrap">+ Import</button>
+                      </div>
+                    )}
                     {/* CRUD kategori Ruang Iklan — tambah + delete (siteId='ruangiklan'). */}
                     <div className="mt-1.5 flex items-center gap-1">
                       <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCatLocal() } }} placeholder="+ Kategori baru Ruang Iklan (mis. Jasa / Otomotif)" className="flex-1 px-2 py-1 text-xs rounded border border-gray-300" />
