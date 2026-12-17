@@ -80,9 +80,9 @@ function StatCard({ label, value, icon: Icon, color }: { label: string; value: n
   )
 }
 
-export function AdminMultiSite() {
+export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: string } = {}) {
   const sites = allSubSites()
-  const [selected, setSelected] = useState<string>('cariruang')
+  const [selected, setSelected] = useState<string>(initialSite)
   const site = sites.find((s) => s.slug === selected) as SubSiteTheme
 
   const [products, setProducts] = useState<Product[]>([])
