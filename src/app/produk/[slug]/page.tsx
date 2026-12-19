@@ -30,7 +30,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const productUrl = `${siteUrl}/produk/${product.slug}`
   const priceNum = Number(product.price)
   const disc = discountPercent(priceNum, product.originalPrice || 0)
-  const priceText = product.priceLabel ? product.priceLabel : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
+  // Guard 'null' string (legacy bug String(null)): jangan tampilkan literal "null" sbg harga.
+  const lbl = product.priceLabel && String(product.priceLabel).toLowerCase() !== 'null' ? product.priceLabel : null
+  const priceText = lbl ? lbl : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
 
   // FIX: Jangan pakai data URL untuk og:image dan twitter:image
   // Google tidak bisa index data URL → GSC error
@@ -191,7 +193,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const productUrl = `${siteUrl}/produk/${product.slug}`
   const priceNum = Number(product.price)
   const disc = discountPercent(priceNum, product.originalPrice || 0)
-  const priceText = product.priceLabel ? product.priceLabel : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
+  // Guard 'null' string (legacy bug String(null)): jangan tampilkan literal "null" sbg harga.
+  const lbl = product.priceLabel && String(product.priceLabel).toLowerCase() !== 'null' ? product.priceLabel : null
+  const priceText = lbl ? lbl : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
 
   // FIX: Google REQUIRES image & offers di Product schema
   // Jika data URL → pakai placeholder HTTP URL (Google bisa index)

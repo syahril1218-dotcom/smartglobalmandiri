@@ -21,6 +21,10 @@ export async function GET() {
     { loc: base, lastmod: nowIso, changefreq: 'daily', priority: '1.0' },
     { loc: `${base}/ruangiklan`, lastmod: nowIso, changefreq: 'daily', priority: '0.9' },
     { loc: `${base}/digital-card`, lastmod: nowIso, changefreq: 'weekly', priority: '0.8' },
+    // Landing sub-site + KND — sebelumnya TIDAK ada di sitemap → lambat terindeks Google.
+    { loc: `${base}/cariruang`, lastmod: nowIso, changefreq: 'daily', priority: '0.9' },
+    { loc: `${base}/otohub`, lastmod: nowIso, changefreq: 'daily', priority: '0.9' },
+    { loc: `${base}/knd`, lastmod: nowIso, changefreq: 'weekly', priority: '0.8' },
     { loc: `${base}/ruangiklan/pasang-iklan`, lastmod: nowIso, changefreq: 'weekly', priority: '0.7' },
     { loc: `${base}/ruangiklan/promo`, lastmod: nowIso, changefreq: 'weekly', priority: '0.7' },
     ...categories.map(c => ({

@@ -97,6 +97,12 @@ model Product {
   // BigInt (batch8): cover harga sampai Rp 10 Triliun+ (Int max ~2,147 Miliar → crash properti/mobil mewah).
   priceMin       BigInt?
   priceMax       BigInt?
+  // === Master-Slave produk antar website: slave = salinan yg MENUNJUK ke master. ===
+  // null = produk standalone/master; non-null = slave (id Product master asalnya).
+  // Slave punya row sendiri per situs (siteId beda) supaya SEO+AI bisa di-edit per
+  // dashboard tanpa mengubah master. Badge 👑 MASTER / 🔗 SLAVE diturunkan dr field ini
+  // (+ slaveCount via groupBy masterId).
+  masterId       String?
   broadcasts     Broadcast[]
   customers      Customer[]
   orders         Order[]
@@ -108,6 +114,7 @@ model Product {
   @@index([isPremium])
   @@index([isActive])
   @@index([siteId])
+  @@index([masterId])
 }
 
 model Broadcast {
@@ -422,6 +429,8 @@ model IklanProduk {
   harga           BigInt    @default(0)
   hargaCoret      BigInt?   // harga sebelum diskon
   priceLabel      String?   // CALL | Tanyakan | Diskusikan | Konsultasikan (null = pakai harga)
+  priceMin        BigInt?   // mode Range: harga minimum (null = bukan range) — sinkron dgn form Mode Harga
+  priceMax        BigInt?   // mode Range: harga maksimum (null = bukan range)
   stok             Int      @default(0)
   deskripsi       String   // deskripsi produk utama
   gambarUrl       String?  // gambar utama
@@ -478,6 +487,9 @@ model IklanProduk {
   lastCheckedAt   DateTime? // terakhir cek index/rank
   gscSubmittedAt  DateTime? // terakhir submit URL ke Google Search Console
 
+  // === Master-Slave iklan antar website (Product master → IklanProduk slave, dst) ===
+  masterId        String?  // id master asal (Product.id atau IklanProduk.id); null = standalone/master
+
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -486,6 +498,7 @@ model IklanProduk {
   @@index([isFeatured])
   @@index([isPremium])
   @@index([createdAt])
+  @@index([masterId])
 }
 
 // Image asset store — gambar disimpan sebagai bytes (bytea) dan disajikan via

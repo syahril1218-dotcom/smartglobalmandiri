@@ -78,6 +78,7 @@ export async function GET(req: NextRequest) {
         seoJudul: true, seoH1: true,
         seoKeywordsList: true, seoKeywordsVisible: true,
         status: true, isFeatured: true, isPremium: true, paket: true,
+        masterId: true,
         viewCount: true, klikWaCount: true, shareCount: true,
         approvedAt: true, expiresAt: true, createdAt: true,
         videoUrl: true, customBacklinkText: true, customBacklinkUrl: true,
@@ -259,6 +260,9 @@ export async function PATCH(req: NextRequest) {
       'imageRotation', 'imageAspect', 'scheduledPublishAt',
       'googleIndexed', 'googleRank', 'lastCheckedAt', 'gscSubmittedAt',
       'paket',
+      // Mode Harga (form Batch 4) — sebelumnya TIDAK ada di sini → pilihan
+      // Call for Price / Konsultasikan / Range di form edit tidak pernah tersimpan.
+      'priceLabel', 'priceMin', 'priceMax',
     ]
     for (const f of fields) {
       if (f in data) {
@@ -266,8 +270,20 @@ export async function PATCH(req: NextRequest) {
           allowed[f] = JSON.stringify(data[f])
         } else if (['harga', 'hargaCoret'].includes(f)) {
           allowed[f] = data[f] !== null && data[f] !== undefined && data[f] !== '' ? BigInt(String(data[f]).replace(/[^\d-]/g, '') || '0') : null
+        } else if (['priceMin', 'priceMax'].includes(f)) {
+          // Range harga (nullable BigInt) — '' / null / string "null" → SQL NULL
+          const raw = data[f]
+          allowed[f] = (raw === null || raw === undefined || raw === '' || String(raw).trim().toLowerCase() === 'null')
+            ? null
+            : BigInt(String(raw).replace(/[^\d-]/g, '') || '0')
+        } else if (f === 'priceLabel') {
+          // FIX bug harga "null": String(null) → "null" (STRING) tersimpan → tampilan
+          // harga jadi literal "null". Bersihkan: null/''/'null' → SQL NULL.
+          const raw = data[f]
+          allowed[f] = (raw === null || raw === undefined || String(raw).trim() === '' || String(raw).trim().toLowerCase() === 'null')
+            ? null
+            : String(raw).trim()
         } else if (['stok', 'imageRotation', 'googleRank'].includes(f)) {
-          allowed[f] = data[f] !== null && data[f] !== undefined && data[f] !== '' ? Number(data[f]) : (f === 'imageRotation' ? 0 : null)
         } else if (['backlinkSgm', 'isFeatured', 'isPremium', 'aiEnhanced', 'googleIndexed', 'seoKeywordsVisible'].includes(f)) {
           allowed[f] = !!data[f]
         } else if (f === 'expiresAt' || f === 'scheduledPublishAt' || f === 'lastCheckedAt' || f === 'gscSubmittedAt') {

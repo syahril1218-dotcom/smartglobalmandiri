@@ -110,6 +110,7 @@ export default async function IklanDetailPage({ params }: { params: Promise<{ sl
           closingIklan: item.closingIklan, backlinkSgm: item.backlinkSgm,
           shareWaText: item.shareWaText,
           isFeatured: item.isFeatured, isPremium: item.isPremium,
+          masterId: item.masterId,
           viewCount: item.viewCount, klikWaCount: item.klikWaCount,
           shareCount: item.shareCount, createdAt: item.createdAt.toISOString(),
           // Premium-only

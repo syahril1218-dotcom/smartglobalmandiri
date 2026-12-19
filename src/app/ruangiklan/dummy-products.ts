@@ -25,6 +25,7 @@ export interface ShowcaseItem {
   createdAt?: string | Date   // tanggal input produk (untuk sort "Tanggal Input" di admin)
   priceLabel?: string | null  // CALL | Tanyakan | Diskusikan | Konsultasikan (null = pakai price)
   gscSubmittedAt?: string | Date | null // timestamp terakhir inspect di GSC (null = ✗ Belum, ada = ✓ Aktif)
+  masterId?: string | null // Master-Slave antar website: non-null = slave (salinan dari master)
 }
 
 export interface DummyProduct {

@@ -4,7 +4,7 @@ import type { IklanItem } from './admin-ruang-iklan'
 import { ProductForm } from './admin-products'
 import {
   ImageIcon, Crown, Star, Tag, ExternalLink, AlertCircle, Check, Loader2, Search, Copy,
-  Plus, Edit2, Trash2, BarChart3, Eye, Settings, X, Contact
+  Plus, Edit2, Trash2, BarChart3, Eye, Settings, X, Contact, Network
 } from 'lucide-react'
 
 interface ShowcaseSeoItem {
@@ -20,6 +20,7 @@ interface ShowcaseSeoItem {
   createdAt?: string | Date   // tanggal input produk (sort "Tanggal Input")
   priceLabel?: string | null  // CALL | Tanyakan | Diskusikan | Konsultasikan (null = pakai price)
   gscSubmittedAt?: string | null // timestamp terakhir inspect di GSC (null = ✗ Belum, ada = ✓ Aktif)
+  masterId?: string | null    // Master-Slave: non-null = slave (salinan dari master antar website)
 }
 interface Summary {
   total: number; indexable: number; base64: number; none: number
@@ -49,6 +50,9 @@ interface ShowcaseGalleryProps {
   onCopyLink: (item: { id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' }) => void
   onToggleGsc?: (item: { id: string; slug: string; namaProduk: string; source?: 'iklan' | 'sgm' }) => void  // toggle ✓ Aktif / ✗ Belum inspeksi GSC
   onEditSgm: (it: { id: string; name?: string }) => void   // SGM Edit → parent buka EditFormModal kind='sgm' (form IDENTIK seller)
+  onDistributeIklan?: (item: IklanItem) => void   // Master-Slave: tarik iklan ke website lain
+  onDistributeSgm?: (item: { id: string; name?: string; masterId?: string | null }) => void // Master-Slave: tarik produk SGM ke website lain
+  slaveMap?: Record<string, number>               // masterId → jumlah slave (badge 👑)
   autoDetecting: string | null
   copyLinkId: string | null
   refreshKey: number               // parent increment setiap loadItems → trigger reload galeri
@@ -80,6 +84,7 @@ export function RuangIklanShowcaseGallery(props: ShowcaseGalleryProps) {
   const {
     iklanItems, onEdit, onAdd, onDelete,
     onToggleFeatured, onTogglePremium, onRank, onAutoDetectRank, onCopyLink, onToggleGsc, onEditSgm,
+    onDistributeIklan, onDistributeSgm, slaveMap,
     autoDetecting, copyLinkId, refreshKey, query, sort,
   } = props
 
@@ -433,6 +438,15 @@ export function RuangIklanShowcaseGallery(props: ShowcaseGalleryProps) {
                   <button onClick={() => onEdit(iklan)} className="text-[9px] bg-indigo-600 text-white font-bold px-1.5 py-0.5 rounded hover:bg-indigo-700 flex items-center gap-0.5" title="Edit SEO & data lengkap">
                     <Edit2 className="h-2.5 w-2.5" /> Edit
                   </button>
+                  <button onClick={() => onDistributeIklan?.(iklan)} className="text-[9px] bg-purple-100 text-purple-700 font-bold px-1.5 py-0.5 rounded hover:bg-purple-200 flex items-center gap-0.5" title="Tarik ke website lain (Master-Slave — muncul di semua website, SEO per dashboard)">
+                    <Network className="h-2.5 w-2.5" /> Tarik
+                  </button>
+                  {iklan.masterId && (
+                    <span className="text-[9px] font-black text-sky-700 bg-sky-50 border border-sky-200 px-1 py-0.5 rounded">🔗 SLAVE</span>
+                  )}
+                  {!iklan.masterId && (slaveMap?.[iklan.id] || 0) > 0 && (
+                    <span className="text-[9px] font-black text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.5 rounded">👑 MASTER ×{slaveMap?.[iklan.id]}</span>
+                  )}
                   <button onClick={() => onDelete(iklan.id)} className="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded hover:bg-red-200 flex items-center gap-0.5" title="Hapus iklan permanen">
                     <Trash2 className="h-2.5 w-2.5" /> Hapus
                   </button>
@@ -460,6 +474,15 @@ export function RuangIklanShowcaseGallery(props: ShowcaseGalleryProps) {
                   <button onClick={() => onEditSgm(it)} className="text-[9px] bg-indigo-600 text-white font-bold px-1.5 py-0.5 rounded hover:bg-indigo-700 flex items-center gap-0.5" title="Edit SEO & data lengkap">
                     <Edit2 className="h-2.5 w-2.5" /> Edit
                   </button>
+                  <button onClick={() => onDistributeSgm?.(it)} className="text-[9px] bg-purple-100 text-purple-700 font-bold px-1.5 py-0.5 rounded hover:bg-purple-200 flex items-center gap-0.5" title="Tarik ke website lain (Master-Slave — muncul di semua website, SEO per dashboard)">
+                    <Network className="h-2.5 w-2.5" /> Tarik
+                  </button>
+                  {!it.masterId && (slaveMap?.[it.id] || 0) > 0 && (
+                    <span className="text-[9px] font-black text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.5 rounded">👑 MASTER ×{slaveMap?.[it.id]}</span>
+                  )}
+                  {it.masterId && (
+                    <span className="text-[9px] font-black text-sky-700 bg-sky-50 border border-sky-200 px-1 py-0.5 rounded">🔗 SLAVE</span>
+                  )}
                   <button onClick={() => onDeleteSgm(it)} className="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded hover:bg-red-200 flex items-center gap-0.5" title="Hapus produk SGM permanen">
                     <Trash2 className="h-2.5 w-2.5" /> Hapus
                   </button>

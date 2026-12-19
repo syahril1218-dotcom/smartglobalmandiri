@@ -95,7 +95,11 @@ export async function POST(req: NextRequest) {
 
     // Safe price BigInt: parse dari string mentah (exact, no precision loss). priceLabel (CALL)
     // > numeric price. Cover sampai Rp 10 Triliun+. Lihat safe-price.ts.
-    const safe = safePrice(price, priceLabel)
+    // Guard 'null' string (bug String(null) lama): label "null" memaksa price=0 + tampil "null".
+    const cleanedPriceLabel = (priceLabel === null || priceLabel === undefined || String(priceLabel).trim() === '' || String(priceLabel).trim().toLowerCase() === 'null')
+      ? null
+      : String(priceLabel).trim()
+    const safe = safePrice(price, cleanedPriceLabel)
 
     // Keywords length cap (Batch 4): max 200000 char per keyword field.
     // Naik dari 5000 → 200000 supaya generate 5000 keyword (≈110k char) bisa di-save tanpa error.

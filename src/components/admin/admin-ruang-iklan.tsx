@@ -11,6 +11,7 @@ import { ImageEditor } from './ruang-iklan-image-editor'
 import { RankTrackerModal } from './ruang-iklan-rank-tracker'
 import { MultiImageGallery } from './multi-image-gallery'
 import { RuangIklanShowcaseGallery } from './ruang-iklan-showcase-gallery'
+import { DistributeModal, MasterSlaveBadge } from './distribute-modal'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -45,6 +46,8 @@ export interface IklanItem {
   imageAspect?: string
   scheduledPublishAt?: string | null
   gambarTambahan?: string | null
+  // Master-Slave: non-null = slave (salinan dari master antar website)
+  masterId?: string | null
   paket?: string | null
   // Rank tracking
   googleIndexed?: boolean
@@ -116,29 +119,31 @@ export function AdminRuangIklan() {
   const [cats, setCats] = useState<any[]>([])
   const [newCat, setNewCat] = useState('')
   const [catBusy, setCatBusy] = useState(false)
-  // Saat panel Settings dibuka → muat daftar kategori aktif (GET /api/categories).
+  // Saat panel Settings dibuka → muat daftar kategori aktif (GET /api/categories?siteId=ruangiklan).
+  // Isolasi kategori: scope 'ruangiklan' — kategori Ruang Iklan berdiri sendiri, tidak
+  // campur dgn SGM/CariRuang/OtoHub. Hapus di sini hanya menghapus milik Ruang Iklan.
   useEffect(() => {
     if (!showSettings) return
-    fetch('/api/categories').then(r => r.json()).then(d => setCats(d.categories || [])).catch(() => {})
+    fetch('/api/categories?siteId=ruangiklan').then(r => r.json()).then(d => setCats(d.categories || [])).catch(() => {})
   }, [showSettings])
   // Tambah kategori baru (POST /api/categories) → refresh list.
   const addCat = async () => {
     if (!newCat.trim()) return
     setCatBusy(true)
     try {
-      const res = await fetch('/api/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newCat.trim() }) })
+      const res = await fetch('/api/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newCat.trim(), siteId: 'ruangiklan' }) })
       if (!res.ok) { const e = await res.json(); alert('❌ ' + (e.error || 'Gagal tambah kategori')); return }
       setNewCat('')
-      const r = await fetch('/api/categories'); const d = await r.json(); setCats(d.categories || [])
+      const r = await fetch('/api/categories?siteId=ruangiklan'); const d = await r.json(); setCats(d.categories || [])
     } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
   }
-  // Hapus kategori (soft delete: DELETE /api/categories/[id] → isActive=false) → refresh list.
+  // Hapus kategori (soft delete: DELETE /api/categories/[id]?siteId=ruangiklan → isActive=false) → refresh list.
   const delCat = async (id: number, name: string) => {
-    if (!confirm(`Hapus kategori "${name}"? (disembunyikan, bukan dihapus permanen)`)) return
+    if (!confirm(`Hapus kategori "${name}"? (disembunyikan, bukan dihapus permanen — hanya dari Ruang Iklan)`)) return
     setCatBusy(true)
     try {
-      await fetch(`/api/categories/${id}`, { method: 'DELETE' })
-      const r = await fetch('/api/categories'); const d = await r.json(); setCats(d.categories || [])
+      await fetch(`/api/categories/${id}?siteId=ruangiklan`, { method: 'DELETE' })
+      const r = await fetch('/api/categories?siteId=ruangiklan'); const d = await r.json(); setCats(d.categories || [])
     } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
   }
   const [view, setView] = useState<'iklan' | 'showcase'>('iklan')
@@ -146,6 +151,10 @@ export function AdminRuangIklan() {
   // supaya galeri reload data terbaru setelah edit/delete/toggle/approve/reject
   // (galeri punya CRUD sama dengan Iklan Seller, harus sinkron dengan parent).
   const [showcaseRefresh, setShowcaseRefresh] = useState(0)
+  // Master-Slave antar website: peta masterId→jumlah slave (badge) + produk yg sedang di-distribusi.
+  const [slaveMap, setSlaveMap] = useState<Record<string, number>>({})
+  const [distributing, setDistributing] = useState<IklanItem | null>(null)
+  const [distributingSgm, setDistributingSgm] = useState<{ id: string; name?: string } | null>(null)
 
   const loadItems = async () => {
     setLoading(true)
@@ -155,6 +164,8 @@ export function AdminRuangIklan() {
       const res = await fetch(`/api/ruangiklan?${params}`)
       const data = await res.json()
       setItems(data.items || [])
+      // Peta master→slave utk badge 👑 MASTER / 🔗 SLAVE (Master-Slave antar website).
+      fetch('/api/products/distribute').then(r => r.json()).then(d => setSlaveMap(d.map || {})).catch(() => {})
     } catch (e) {
       console.error(e)
     } finally {
@@ -610,10 +621,16 @@ export function AdminRuangIklan() {
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-bold text-xs text-gray-900 truncate">{item.namaProduk}</div>
+                  <div className="font-bold text-xs text-gray-900 truncate flex items-center gap-1">
+                    <span className="truncate">{item.namaProduk}</span>
+                    <MasterSlaveBadge isSlave={!!item.masterId} isMaster={(slaveMap[item.id] || 0) > 0} />
+                  </div>
                   <div className="text-[10px] text-gray-500 truncate">{item.cpToko || item.cpNama} · {formatRupiah(item.harga)}</div>
                 </div>
                 <div className="flex flex-wrap gap-1 justify-end">
+                  <button onClick={() => setDistributing(item)} className="text-[10px] bg-purple-600 text-white font-bold px-2 py-1 rounded hover:bg-purple-700 flex items-center gap-0.5" title="Tarik produk ini ke website lain (Master-Slave)">
+                    <ExternalLink className="h-3 w-3" /> Tarik
+                  </button>
                   <button onClick={() => handleApprove(item.id)} className="text-[10px] bg-green-600 text-white font-bold px-2 py-1 rounded hover:bg-green-700 flex items-center gap-0.5">
                     <Check className="h-3 w-3" /> Approve
                   </button>
@@ -653,7 +670,23 @@ export function AdminRuangIklan() {
         refreshKey={showcaseRefresh}
         query={search}
         sort={sort}
+        onDistributeIklan={(item) => setDistributing(item)}
+        onDistributeSgm={(it) => setDistributingSgm({ id: it.id, name: it.name })}
+        slaveMap={slaveMap}
       />
+
+      {/* === MASTER-SLAVE: tarik produk SGM ke website lain (Ruang Iklan/CariRuang/OtoHub) === */}
+      {distributingSgm && (
+        <DistributeModal
+          open
+          sourceType="product"
+          sourceId={distributingSgm.id}
+          sourceName={distributingSgm.name || 'Produk SGM'}
+          sourceSite="sgm"
+          onClose={() => setDistributingSgm(null)}
+          onDone={loadItems}
+        />
+      )}
 
       {/* === EDIT/CREATE FORM MODAL (iklan seller) === */}
       {showForm && (
@@ -662,6 +695,19 @@ export function AdminRuangIklan() {
           prefillFromSgm={prefillFromSgm}
           onClose={() => { setShowForm(false); setEditing(null); setPrefillFromSgm(null) }}
           onSave={() => { setShowForm(false); setEditing(null); setPrefillFromSgm(null); loadItems() }}
+        />
+      )}
+
+      {/* === MASTER-SLAVE: tarik iklan ini ke website lain (SGM/CariRuang/OtoHub) === */}
+      {distributing && (
+        <DistributeModal
+          open
+          sourceType="iklan"
+          sourceId={distributing.id}
+          sourceName={distributing.namaProduk}
+          sourceSite="ruangiklan"
+          onClose={() => setDistributing(null)}
+          onDone={loadItems}
         />
       )}
 
@@ -915,10 +961,11 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
     } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
   }
   const delCatLocal = async (id: number, name: string) => {
-    if (!confirm(`Hapus kategori "${name}"? (disembunyikan, bukan dihapus permanen)`)) return
+    if (!confirm(`Hapus kategori "${name}"? (disembunyikan, bukan dihapus permanen — hanya dari website ini)`)) return
     setCatBusy(true)
     try {
-      await fetch(`/api/categories/${id}`, { method: 'DELETE' })
+      // Isolasi kategori: kirim scope situs — API menolak hapus kategori milik situs lain (403).
+      await fetch(`/api/categories/${id}?siteId=${effectiveSiteId || 'main'}`, { method: 'DELETE' })
       refreshCats()
     } catch (e: any) { alert('❌ ' + e.message) } finally { setCatBusy(false) }
   }

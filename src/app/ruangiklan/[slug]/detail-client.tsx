@@ -25,6 +25,7 @@ interface Item {
   seoKeywordsVisible?: boolean
   iklanHooked: string | null; floatingWaText: string | null
   closingIklan: string | null; backlinkSgm: boolean
+  masterId?: string | null // Master-Slave: non-null = salinan dari master (badge 🔗)
   shareWaText: string | null
   isFeatured: boolean; isPremium: boolean
   viewCount: number; klikWaCount: number; shareCount: number
@@ -220,6 +221,13 @@ export default function IklanDetailClient({ item }: { item: Item }) {
               <h1 className="text-2xl sm:text-3xl font-black text-gray-900 leading-tight">
                 {item.seoH1 || item.namaProduk}
               </h1>
+              {item.masterId && (
+                <div className="mt-1.5">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full" title="Produk ini tersambung ke produk master di website lain — data sama, SEO unik per website">
+                    🔗 Terhubung Jaringan SGM
+                  </span>
+                </div>
+              )}
               <div className="flex items-center gap-2 mt-2 text-sm text-gray-600">
                 <Store className="h-4 w-4" />
                 <span className="font-semibold">{item.cpToko || item.cpNama}</span>

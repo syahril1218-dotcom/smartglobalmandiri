@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { formatIDR, discountPercent } from '@/lib/format'
 import { ImageSizeGuide } from '@/components/shared/image-size-guide'
 import { EditFormModal } from './admin-ruang-iklan'
+import { DistributeModal } from './distribute-modal'
 import { RankTrackerModal } from './ruang-iklan-rank-tracker'
 
 interface Product {
@@ -63,6 +64,9 @@ export function AdminProducts() {
   const [bulkLoading, setBulkLoading] = useState<string | null>(null)
   const [autoDetecting, setAutoDetecting] = useState(false)
   const [batchResult, setBatchResult] = useState<string | null>(null)
+  // Master-Slave antar website: badge 👑/🔗 + modal distribusi produk ke situs lain.
+  const [slaveMap, setSlaveMap] = useState<Record<string, number>>({})
+  const [distributing, setDistributing] = useState<{ id: string; name?: string; masterId?: string | null } | null>(null)
 
   // Gallery state (parity Ruang Iklan showcase gallery)
   const [filter, setFilter] = useState<'all' | 'indexable' | 'base64' | 'none'>('all')
@@ -96,6 +100,8 @@ export function AdminProducts() {
     const res = await fetch(`/api/products?${params}`)
     const data = await res.json()
     setProducts(data.products || [])
+    // Peta master→slave utk badge 👑 MASTER / 🔗 SLAVE (Master-Slave antar website).
+    fetch('/api/products/distribute').then(r => r.json()).then(d => setSlaveMap(d.map || {})).catch(() => {})
     setLoading(false)
   }, [search, filterCat])
 
@@ -331,7 +337,9 @@ export function AdminProducts() {
   })
 
   const priceText = (p: Product): string => {
-    if ((p as any).priceLabel) return `📞 ${(p as any).priceLabel}`
+    const lbl = (p as any).priceLabel
+    // Guard 'null' string (legacy bug): tampilan harga jadi literal "null" — treat sbg null.
+    if (lbl && String(lbl).toLowerCase() !== 'null') return `📞 ${lbl}`
     if ((p as any).priceMin && (p as any).priceMax) return `${formatIDR((p as any).priceMin)} – ${formatIDR((p as any).priceMax)}`
     if (p.price === 0) return 'Call'
     return formatIDR(p.price)
@@ -591,6 +599,15 @@ export function AdminProducts() {
                       <button onClick={async () => { const r = await fetch(`/api/products/${p.id}`); const d = await r.json(); setEditing(d.product || d); setShowForm(true) }} className="text-[9px] bg-indigo-600 text-white font-bold px-1.5 py-0.5 rounded hover:bg-indigo-700 flex items-center gap-0.5" title="Edit SEO & data lengkap">
                         <Edit2 className="h-2.5 w-2.5" /> Edit
                       </button>
+                      <button onClick={() => setDistributing({ id: p.id, name: p.name, masterId: (p as any).masterId })} className="text-[9px] bg-purple-100 text-purple-700 font-bold px-1.5 py-0.5 rounded hover:bg-purple-200 flex items-center gap-0.5" title="Tarik ke website lain (Master-Slave — muncul di semua website, SEO per dashboard)">
+                        <ExternalLink className="h-2.5 w-2.5" /> Tarik
+                      </button>
+                      {!(p as any).masterId && (slaveMap[p.id] || 0) > 0 && (
+                        <span className="text-[9px] font-black text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.5 rounded">👑 MASTER ×{slaveMap[p.id]}</span>
+                      )}
+                      {(p as any).masterId && (
+                        <span className="text-[9px] font-black text-sky-700 bg-sky-50 border border-sky-200 px-1 py-0.5 rounded">🔗 SLAVE</span>
+                      )}
                       <button onClick={() => handleDelete(p.id)} className="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded hover:bg-red-200 flex items-center gap-0.5" title="Hapus produk permanen">
                         <Trash2 className="h-2.5 w-2.5" /> Hapus
                       </button>
@@ -646,6 +663,19 @@ export function AdminProducts() {
           categories={categories}
           onClose={() => { setShowForm(false); setEditing(null) }}
           onSave={() => { setShowForm(false); setEditing(null); fetchProducts() }}
+        />
+      )}
+
+      {/* Master-Slave: tarik produk SGM ke website lain (Ruang Iklan/CariRuang/OtoHub) */}
+      {distributing && (
+        <DistributeModal
+          open
+          sourceType="product"
+          sourceId={distributing.id}
+          sourceName={distributing.name || 'Produk SGM'}
+          sourceSite="sgm"
+          onClose={() => setDistributing(null)}
+          onDone={fetchProducts}
         />
       )}
 

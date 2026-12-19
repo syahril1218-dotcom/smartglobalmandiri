@@ -81,11 +81,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     for (const f of ['stock','categoryId']) {
       if (body[f] !== undefined && body[f] !== null && body[f] !== '') data[f] = Number(body[f])
     }
-    const safe = ('price' in body || 'priceLabel' in body) ? safePrice(body.price, body.priceLabel) : null
+    // FIX bug harga null: EditFormModal selalu mengirim priceLabel (null untuk produk
+    // normal). String(null) → "null" (STRING) tersimpan di DB → tampilan harga jadi
+    // literal "null" + safePrice memaksa price=0 (harga yang diisi admin HILANG).
+    // Bersihkan dulu: null/undefined/''/'null' → null, baru dipakai safePrice.
+    const rawLabel = 'priceLabel' in body ? body.priceLabel : undefined
+    const cleanedLabel = (rawLabel === null || rawLabel === undefined || String(rawLabel).trim() === '' || String(rawLabel).trim().toLowerCase() === 'null')
+      ? null
+      : String(rawLabel).trim()
+    const safe = ('price' in body || 'priceLabel' in body) ? safePrice(body.price, cleanedLabel) : null
     if (safe) {
       if ('price' in body) data.price = safe.price
       if ('priceLabel' in body) {
-        data.priceLabel = body.priceLabel === '' ? null : (String(body.priceLabel).trim() || null)
+        data.priceLabel = cleanedLabel
       }
     }
     if ('originalPrice' in body) data.originalPrice = safeBigIntField(body.originalPrice)
