@@ -31,6 +31,27 @@ const INTERVAL_DAYS: Record<string, number> = {
  * Body (manual): { interval?: '1day'|'1week'|'2weeks'|'1month'|'3months' }
  */
 export async function POST(req: NextRequest) {
+  return runInspect(req)
+}
+
+/**
+ * GET — dipanggil oleh Vercel Cron (vercel.json, 03:00 harian).
+ * FIX BUG: Vercel Cron mengirim request GET, tapi route ini sebelumnya hanya
+ * export POST → cron kena 405 Method Not Allowed setiap malam → inspeksi
+ * otomatis tidak pernah berjalan (harus manual). GET sekarang menjalankan
+ * logika yang sama (auth bearer CRON_SECRET tetap dicek di dalam runInspect).
+ */
+export async function GET(req: NextRequest) {
+  return runInspect(req)
+}
+
+/**
+ * Core: auth → gate interval → submit IndexNow → simpan tanggal inspeksi.
+ * Dipakai bersama oleh POST (admin, bisa bawa body interval) dan GET (cron,
+ * tanpa body). Request GET dari cron tidak punya body — req.json() fallback
+ * ke {} via .catch.
+ */
+async function runInspect(req: NextRequest) {
   // Auth: cron bearer, session admin, atau same-origin (manual tanpa cookie edge case)
   const authHeader = req.headers.get('authorization')
   const cronSecret = process.env.CRON_SECRET
