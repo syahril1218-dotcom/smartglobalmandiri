@@ -59,12 +59,23 @@ async function runInspect(req: NextRequest) {
   const isCron = !!(cronSecret && authHeader === `Bearer ${cronSecret}`)
   const isManual = !!session
 
+  // FAIL-OPEN utk cron bila CRON_SECRET tidak diset (sama seperti /api/broadcast/run):
+  // domain produksi dilayani project Vercel lain yang TIDAK memasang CRON_SECRET →
+  // cron-nya mengirim request TANPA Authorization → lama ditolak 401 tiap malam →
+  // inspeksi otomatis tidak pernah berjalan. Jika secret TIDAK diset, cron lolos
+  // (cron hanya bisa dipicu platform; biaya abuse = 1x ping IndexNow per hari —
+  // self-rate-limited oleh interval-gate DB). Jika secret DISet, wajib bearer.
   if (!isCron && !isManual) {
-    const origin = req.headers.get('origin') || req.headers.get('referer') || ''
-    const host = req.headers.get('host') || ''
-    const sameOrigin = origin.includes(host) || origin.includes('localhost')
-    if (!sameOrigin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!cronSecret) {
+      // CRON_SECRET tidak dikonfigurasi → mode fail-open (cron tetap jalan).
+      console.warn('CRON_SECRET not set — allowing unauthenticated auto-inspect (cron mode)')
+    } else {
+      const origin = req.headers.get('origin') || req.headers.get('referer') || ''
+      const host = req.headers.get('host') || ''
+      const sameOrigin = origin.includes(host) || origin.includes('localhost')
+      if (!sameOrigin) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
     }
   }
 
