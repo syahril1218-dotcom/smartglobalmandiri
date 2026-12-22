@@ -285,14 +285,17 @@ export function AdminRuangIklan() {
   // 📥 Auto-Detect Semua Produk (batch) — auto-fill SEO+AI 8 field → cek index Google → buka GSC.
   // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "✓ Aktif inspeksi").
   const handleAutoDetectAll = async () => {
-    if (!confirm('Auto-Detect Semua Produk Ruang Iklan?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 1500 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
+    if (!confirm('Auto-Detect Semua Produk Ruang Iklan?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
     setAutoDetecting('all')
     setBatchResult(null)
     try {
       // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance) — isi field kosong + regenerate keywords + mark Terindeks.
-      setBatchResult('🪄 Auto-fill SEO+AI 8 field + regenerate 1500 keyword...')
+      setBatchResult('🪄 Auto-fill SEO+AI 8 field + regenerate 5000 keyword...')
       const enhanceRes = await fetch('/api/ruangiklan/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
-      const enhanceData = await enhanceRes.json()
+      // Guard: server timeout/5xx bisa balas HTML error page (bukan JSON) — jangan crash .json().
+      const enhanceTxt = await enhanceRes.text()
+      let enhanceData: any = {}
+      try { enhanceData = JSON.parse(enhanceTxt) } catch { enhanceData = { error: `Server balas non-JSON (HTTP ${enhanceRes.status}) — kemungkinan timeout, coba lagi` } }
       if (!enhanceRes.ok) { setBatchResult('❌ Auto-fill SEO gagal: ' + (enhanceData.error || 'Gagal')); return }
       setBatchResult(`🪄 ${enhanceData.message}`)
       loadItems()
@@ -304,7 +307,9 @@ export function AdminRuangIklan() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'check-all' }),
       })
-      const data = await res.json()
+      const resTxt = await res.text()
+      let data: any = {}
+      try { data = JSON.parse(resTxt) } catch { data = { error: `Server balas non-JSON (HTTP ${res.status}) — kemungkinan timeout, coba lagi` } }
       if (data.ok) {
         setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk\n🪄 ${enhanceData.message}`)
         loadItems()

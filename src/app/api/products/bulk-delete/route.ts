@@ -27,6 +27,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Maksimal 100 produk sekaligus' }, { status: 400 })
     }
 
+    // Master-Slave antar website: hapus TIDAK boleh mengganggu data website lain.
+    // UNLINK dulu semua slave yang menunjuk ke produk terpilih (masterId → null) → slave
+    // jadi standalone di website masing-masing; barulah hapus produk terpilih.
+    // Catatan: kalau id yang dihapus adalah SLAVE, tidak ada yang menunjuk padanya → no-op.
+    await db.product.updateMany({ where: { masterId: { in: ids } }, data: { masterId: null } }).catch(() => {})
+    await db.iklanProduk.updateMany({ where: { masterId: { in: ids } }, data: { masterId: null } }).catch(() => {})
+
     // Delete products
     const result = await db.product.deleteMany({
       where: { id: { in: ids } },

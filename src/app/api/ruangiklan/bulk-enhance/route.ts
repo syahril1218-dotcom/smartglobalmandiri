@@ -11,13 +11,13 @@ export const maxDuration = 60
  *
  * Dipanggil tombol "Submit semua ke IndexNow" (selain ping index, juga revise inputan).
  * Loop SEMUA iklan approved, isi field kosong di 5 tab (Data/SEO+AI/Marketplace/Premium/Status)
- * + regenerate seoKeywordsList (engine 1500 + judul) supaya lebih kuat.
+ * + regenerate seoKeywordsList (engine 5000 + judul) supaya lebih kuat.
  *
  * - SEO + AI: field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/iklanHooked/
  *   floatingWaText/closingIklan/shareWaText) diisi pakai template humanis (sama kayak
  *   fallback /api/ruangiklan/ai-generate-seo — cepat, tanpa latency AI).
  * - Data Produk: default cpToko='Ruang Iklan', cpNama='SGM Store' kalau kosong.
- * - SEO Keywords List: regenerate 1500 keyword (strengthen — selalu).
+ * - SEO Keywords List: regenerate 5000 keyword (strengthen — selalu).
  * - Marketplace/Premium/Status: tidak di-override (admin set manual).
  *
  * Returns: { ok, total, enhanced, fieldsFilled, keywordsRegenerated, message }
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       if (!i.cpToko || !String(i.cpToko).trim()) { updates.cpToko = 'Ruang Iklan'; touched = true }
       if (!i.cpNama || !String(i.cpNama).trim()) { updates.cpNama = 'SGM Store'; touched = true }
 
-      // === Tab "SEO + AI": regenerate seoKeywordsList (engine 1500 + judul) — strengthen, selalu ===
+      // === Tab "SEO + AI": regenerate seoKeywordsList (engine 5000 + judul) — strengthen, selalu ===
       const effectiveToko = updates.cpToko || i.cpToko
       const effectiveJudul = updates.seoJudul || i.seoJudul
       const newKw = generateIklanKeywords({
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
       enhanced: enhancedCount,
       fieldsFilled,
       keywordsRegenerated,
-      message: `${enhancedCount}/${iklans.length} iklan Ruang Iklan di-enhance. ${fieldsFilled} field kosong diisi (SEO+AI 8 field + Data). ${keywordsRegenerated} keyword list di-regenerate (1500). Semua ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC".`,
+      message: `${enhancedCount}/${iklans.length} iklan Ruang Iklan di-enhance. ${fieldsFilled} field kosong diisi (SEO+AI 8 field + Data). ${keywordsRegenerated} keyword list di-regenerate (5000). Semua ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC".`,
     })
   } catch (e: any) {
     console.error('Bulk enhance error:', e)

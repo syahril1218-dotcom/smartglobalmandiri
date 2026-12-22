@@ -220,11 +220,11 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
   // Auto-Detect Semua Produk — auto-fill SEO+AI 8 field → cek index Google → buka GSC.
   // Site-scoped (CariRuang/OtoHub/site dinamis). Setelah selesai → trigger GSC inspection.
   const handleAutoDetectAll = async () => {
-    if (!confirm(`Auto-Detect Semua Produk ${site.name}?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 1500 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".`)) return
+    if (!confirm(`Auto-Detect Semua Produk ${site.name}?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".`)) return
     setAutoDetecting('all'); setBatchResult(null)
     try {
       // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance dengan siteId) — isi field kosong + regenerate keywords + mark Terindeks.
-      setBatchResult(`🪄 Auto-fill SEO+AI 8 field + regenerate 1500 keyword untuk ${site.name}...`)
+      setBatchResult(`🪄 Auto-fill SEO+AI 8 field + regenerate 5000 keyword untuk ${site.name}...`)
       const enhanceRes = await fetch('/api/products/bulk-enhance', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ siteId: selected }),
@@ -253,7 +253,7 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
   // Submit semua ke IndexNow — auto-fill SEO+AI 8 field → ping IndexNow → buka GSC.
   // Site-scoped. Setelah selesai → trigger GSC inspection (mark "✓ Terindeks" + "✓ Aktif").
   const handleSubmitIndexNow = async () => {
-    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 1500 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.`)) return
+    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 5000 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.`)) return
     setBulkLoading('submit-all')
     try {
       // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance dengan siteId) — isi field + regenerate keywords + ping IndexNow + mark Terindeks.

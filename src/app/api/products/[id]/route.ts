@@ -123,6 +123,13 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const session = getSession(req.headers.get('cookie'))
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id } = await params
+  // Master-Slave antar website: hapus produk ini TIDAK boleh mengganggu data website lain.
+  // 1) Kalau produk ini MASTER: UNLINK semua slave (Product + IklanProduk yang menunjuk
+  //    masterId=id) → slave jadi standalone di website masing-masing (data produk website
+  //    lain TETAP ADA — tidak terhapus, tidak berubah). Baru hapus master-nya.
+  // 2) Kalau produk ini SLAVE: hapus hanya row ini — master + website lain tidak tersentuh.
+  await db.product.updateMany({ where: { masterId: id }, data: { masterId: null } }).catch(() => {})
+  await db.iklanProduk.updateMany({ where: { masterId: id }, data: { masterId: null } }).catch(() => {})
   await db.product.delete({ where: { id } })
   return NextResponse.json({ ok: true })
 }

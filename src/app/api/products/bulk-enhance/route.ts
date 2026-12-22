@@ -16,7 +16,7 @@ export const maxDuration = 300
  * 1. Loop SEMUA produk aktif, isi field SEO kosong (seoH2/H3/seoKeywords/iklanHooked/
  *    floatingWaText/shareWaText + seoTitle/seoDescription/seoH1/whatsappClosing kalau kosong)
  *    pakai template humanis (sama kayak fallback /api/ruangiklan/ai-generate-seo).
- * 2. Regenerate seoKeywordsList (engine 1500 keyword) — strengthen, selalu.
+ * 2. Regenerate seoKeywordsList (engine 5000 keyword) — strengthen, selalu.
  * 3. Ping IndexNow (Bing/Yandex/Naver) untuk semua produk aktif — best-effort, batch concurrent.
  *
  * Returns: { ok, total, enhanced, fieldsFilled, keywordsRegenerated, indexNowOk, message }
@@ -66,8 +66,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}))
     const siteId: string | undefined = body?.siteId  // 'cariruang' | 'otohub' | undefined (SGM utama)
     // Sub-site scope: filter produk siteId tertentu. SGM utama: siteId=null (categoryId in [1,9,64,73]).
-    const where = siteId ? { siteId } : {}
-    const products = await db.product.findMany({ where, include: { category: true } })
+    // Fix: dulu `where: {}` (tanpa siteId) → SGM utama ikut memproses SEMUA produk termasuk
+    // SLAVE website lain (cariruang/otohub) — lambat + mengubah SEO field produk site lain.
+    // Sekarang SGM utama hanya proses master-nya sendiri (siteId=null DAN bukan slave masterId).
+    let products: any[]
+    if (siteId) {
+      products = await db.product.findMany({ where: { siteId }, include: { category: true } })
+    } else {
+      const all = await db.product.findMany({ where: { siteId: null }, include: { category: true } })
+      products = (all as any[]).filter(p => !p.masterId)
+    }
     let enhancedCount = 0
     let fieldsFilled = 0
     let keywordsRegenerated = 0
@@ -91,7 +99,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Regenerate seoKeywordsList (engine 1500) — strengthen, selalu
+      // Regenerate seoKeywordsList (engine 5000) — strengthen, selalu
       const newKw = generateIklanKeywords({
         namaProduk: p.name, kategori, cpToko, cpLokasi, judul: p.seoTitle || updates.seoTitle || '',
       })
@@ -137,7 +145,7 @@ export async function POST(req: NextRequest) {
       keywordsRegenerated,
       indexNowOk,
       indexNowTotal: active.length,
-      message: `${enhancedCount}/${products.length} produk ${brandLabel} di-revise. ${fieldsFilled} field kosong diisi (SEO+AI 8 field). ${keywordsRegenerated} keyword list di-regenerate (1500). IndexNow: ${indexNowOk}/${active.length} pinged OK. Semua ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC".`,
+      message: `${enhancedCount}/${products.length} produk ${brandLabel} di-revise. ${fieldsFilled} field kosong diisi (SEO+AI 8 field). ${keywordsRegenerated} keyword list di-regenerate (5000). IndexNow: ${indexNowOk}/${active.length} pinged OK. Semua ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC".`,
     })
   } catch (e: any) {
     console.error('products bulk-enhance error:', e)

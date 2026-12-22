@@ -170,7 +170,12 @@ export function AdminProducts() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Hapus produk ini?')) return
+    const p = products.find(x => x.id === id)
+    const slaveCount = p ? (slaveMap[p.id] || 0) : 0
+    const extra = slaveCount > 0
+      ? `\n\n🔗 Produk ini adalah MASTER dengan ${slaveCount} salinan di website lain. Salinan di website lain TIDAK ikut terhapus — hanya dilepas (menjadi produk mandiri di websitenya masing-masing).`
+      : ''
+    if (!confirm(`Hapus produk "${p?.name || 'ini'}"?${extra}`)) return
     await fetch(`/api/products/${id}`, { method: 'DELETE' })
     fetchProducts()
   }
@@ -367,7 +372,7 @@ export function AdminProducts() {
   return (
     <div className="space-y-3">
       {/* === Stats Summary (parity Ruang Iklan) === */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="bg-white rounded-xl border border-gray-200 p-3 flex items-center gap-3">
           <div className="h-10 w-10 rounded-lg flex items-center justify-center text-blue-600 bg-blue-50"><Package className="h-5 w-5" /></div>
           <div className="min-w-0"><div className="text-[11px] text-gray-500 leading-tight truncate">Total Produk</div><div className="text-xl font-black text-gray-900 leading-tight">{products.length}</div></div>
@@ -383,6 +388,10 @@ export function AdminProducts() {
         <div className="bg-white rounded-xl border border-gray-200 p-3 flex items-center gap-3">
           <div className="h-10 w-10 rounded-lg flex items-center justify-center text-pink-600 bg-pink-50"><Star className="h-5 w-5" /></div>
           <div className="min-w-0"><div className="text-[11px] text-gray-500 leading-tight truncate">⭐ Featured</div><div className="text-xl font-black text-gray-900 leading-tight">{products.filter(p => p.isFeatured).length}</div></div>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 p-3 flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg flex items-center justify-center text-purple-600 bg-purple-50"><Eye className="h-5 w-5" /></div>
+          <div className="min-w-0"><div className="text-[11px] text-gray-500 leading-tight truncate">Total Views</div><div className="text-xl font-black text-gray-900 leading-tight">{products.reduce((sum, p) => sum + (p.viewCount || 0), 0).toLocaleString('id-ID')}</div></div>
         </div>
       </div>
 
@@ -412,13 +421,16 @@ export function AdminProducts() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Auto-Detect Semua Produk SGM?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 1500 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
+            if (!confirm('Auto-Detect Semua Produk SGM?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
             setAutoDetecting(true); setBatchResult(null)
             try {
               // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance) — isi field kosong + regenerate keywords.
-              setBatchResult('🪄 Auto-fill SEO+AI 8 field + regenerate 1500 keyword...')
+              setBatchResult('🪄 Auto-fill SEO+AI 8 field + regenerate 5000 keyword...')
               const enhanceRes = await fetch('/api/products/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
-              const enhanceData = await enhanceRes.json()
+              // Guard: server timeout/5xx bisa balas HTML error page (bukan JSON) — jangan crash .json().
+              const enhanceTxt = await enhanceRes.text()
+              let enhanceData: any = {}
+              try { enhanceData = JSON.parse(enhanceTxt) } catch { enhanceData = { error: `Server balas non-JSON (HTTP ${enhanceRes.status}) — kemungkinan timeout, coba lagi` } }
               if (!enhanceRes.ok) { setBatchResult('❌ Auto-fill SEO gagal: ' + (enhanceData.error || 'Gagal')); return }
               setBatchResult(`🪄 ${enhanceData.message}`)
               fetchProducts()
@@ -428,7 +440,9 @@ export function AdminProducts() {
               // yang sulit muncul: engine diminta crawl halaman spesifik, bukan root saja).
               setBatchResult(prev => prev + '\n🔍 Cek index Google + resubmit per-URL...')
               const res = await fetch('/api/ruangiklan/rank-tracking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check-all' }) })
-              const data = await res.json()
+              const resTxt = await res.text()
+              let data: any = {}
+              try { data = JSON.parse(resTxt) } catch { data = { error: `Server balas non-JSON (HTTP ${res.status}) — kemungkinan timeout, coba lagi` } }
               if (data.ok) {
                 setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk\n🪄 ${enhanceData.message}`)
                 fetchProducts()
@@ -436,7 +450,9 @@ export function AdminProducts() {
                 try {
                   setBatchResult(prev => prev + '\n📡 Resubmit produk belum terindeks ke IndexNow (per-URL)...')
                   const rs = await fetch('/api/seo/resubmit-products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
-                  const rd = await rs.json()
+                  const rsTxt = await rs.text()
+                  let rd: any = {}
+                  try { rd = JSON.parse(rsTxt) } catch { rd = { error: `Server balas non-JSON (HTTP ${rs.status})` } }
                   if (rd.ok) {
                     setBatchResult(prev => prev + `\n📡 ${rd.message}\n   Contoh belum terindeks: ${(rd.notIndexedList || []).slice(0, 3).map((x: any) => x.name).join('; ')}...`)
                   }
@@ -455,7 +471,7 @@ export function AdminProducts() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Submit SEMUA produk SGM ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 1500 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.')) return
+            if (!confirm('Submit SEMUA produk SGM ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 5000 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.')) return
             setBulkLoading('submit-all')
             try {
               const res = await fetch('/api/products/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })

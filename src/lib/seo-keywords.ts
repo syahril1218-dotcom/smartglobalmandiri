@@ -203,7 +203,7 @@ function buildPriorityKeywords(ctx: {
 
 /**
  * Core: prioritas dulu, lalu kombinasi base × modifier × lokasi × intent → ribuan keyword.
- * Di-dedup + di-filter (panjang 3-60 char, max 6 kata, tidak ada kata berulang). Slice 1500.
+ * Di-dedup + di-filter (panjang 3-60 char, max 6 kata, tidak ada kata berulang). Slice 5000.
  */
 function combineBases(bases: string[], priorityCtx?: Parameters<typeof buildPriorityKeywords>[0]): string[] {
   const priority = priorityCtx ? buildPriorityKeywords(priorityCtx) : []

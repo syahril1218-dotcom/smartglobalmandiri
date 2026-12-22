@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { pingContentIndexNow, submitToIndexNow } from '@/lib/seo-indexnow'
+import { detectGoogleIndex as detectGoogleIndexShared } from '@/lib/google-detect'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -9,52 +10,15 @@ export const maxDuration = 60
 const SITE_BASE = 'https://smartglobalmandiri.com'
 
 /**
- * Cek apakah URL sudah diindeks Google dengan fetch site: search.
- * Fetch ke Google search dengan User-Agent realistis, parse HTML untuk deteksi index.
- * Returns: { indexed: boolean | null, rank: number | null }
- *  - indexed null = tidak bisa ditentukan (Google block / captcha)
+ * Cek apakah URL sudah diindeks Google — wrapper shared lib dgn TIMEOUT PENDEK.
+ * Fix "Unexpected token 'A'": fungsi lama memakai timeout 12 detik per fetch dan
+ * dijalankan SEKUENSIAL per item → 100 item × 2 fetch bisa 40+ menit → fungsi Vercel
+ * (maxDuration 60s) terputus → Vercel balas halaman error non-JSON → res.json() client
+ * crash ("An error o..." = "An error occurred in the Application...").
+ * Sekarang: timeout 6 detik + rank-check hanya untuk max 10 item pertama (best-effort).
  */
 async function detectGoogleIndex(productUrl: string, query: string): Promise<{ indexed: boolean | null; rank: number | null }> {
-  try {
-    // 1. Cek via site: operator — apakah URL terindeks
-    const siteSearchUrl = `https://www.google.com/search?q=${encodeURIComponent('site:' + productUrl)}&num=5`
-    const siteRes = await fetch(siteSearchUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8',
-      },
-      signal: AbortSignal.timeout(12000),
-    })
-    const siteHtml = await siteRes.text()
-    const notIndexed = /did not match any documents|tidak cocok dengan|tidak ditemukan hasil|no results found|did not match/i.test(siteHtml)
-    const hasResult = siteHtml.includes(productUrl) || /About [\d.,]+ results|Sekitar [\d.,]+ hasil| hasil/i.test(siteHtml)
-    const indexed = notIndexed ? false : (hasResult ? true : null)
-
-    // 2. Jika terindeks, coba deteksi rank untuk query produk
-    let rank: number | null = null
-    if (indexed !== false) {
-      try {
-        const qRes = await fetch(`https://www.google.com/search?q=${encodeURIComponent(query)}&num=30`, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8',
-          },
-          signal: AbortSignal.timeout(12000),
-        })
-        const qHtml = await qRes.text()
-        const idx = qHtml.indexOf(productUrl)
-        if (idx >= 0) {
-          const before = qHtml.slice(0, idx)
-          const blockCount = (before.match(/<div class="[^"]*(?:rc|g)"|<h3/g) || []).length
-          rank = blockCount > 0 ? Math.min(blockCount, 30) : null
-        }
-      } catch { /* rank detection optional */ }
-    }
-
-    return { indexed, rank }
-  } catch {
-    return { indexed: null, rank: null }
-  }
+  return detectGoogleIndexShared(productUrl, query, { timeoutMs: 6000, maxRankCheck: false })
 }
 
 /**
@@ -129,18 +93,22 @@ export async function POST(req: NextRequest) {
         })
         const results: any[] = []
         let indexedCount = 0, notIndexedCount = 0, unknownCount = 0
-        for (const p of prods) {
-          const productUrl = `${SITE_BASE}/${siteId}/${p.slug}`
-          const query = p.seoTitle || p.seoH1 || p.name
-          const { indexed, rank } = await detectGoogleIndex(productUrl, query)
-          const updateData: any = { lastCheckedAt: new Date() }
-          if (indexed !== null) updateData.googleIndexed = indexed
-          if (rank !== null) updateData.googleRank = rank
-          await db.product.update({ where: { id: p.id }, data: updateData }).catch(() => {})
-          if (indexed === true) indexedCount++
-          else if (indexed === false) notIndexedCount++
-          else unknownCount++
-          results.push({ id: p.id, slug: p.slug, namaProduk: p.name, source: 'sgm', indexed, rank, hasImage: !!p.imageUrl })
+        // PARALLEL batch 8 (dulu sekuensial → 100 item × 12s = timeout Vercel → error non-JSON).
+        const BATCH = 8
+        for (let i = 0; i < prods.length; i += BATCH) {
+          await Promise.all(prods.slice(i, i + BATCH).map(async p => {
+            const productUrl = `${SITE_BASE}/${siteId}/${p.slug}`
+            const query = p.seoTitle || p.seoH1 || p.name
+            const { indexed, rank } = await detectGoogleIndex(productUrl, query)
+            const updateData: any = { lastCheckedAt: new Date() }
+            if (indexed !== null) updateData.googleIndexed = indexed
+            if (rank !== null) updateData.googleRank = rank
+            await db.product.update({ where: { id: p.id }, data: updateData }).catch(() => {})
+            if (indexed === true) indexedCount++
+            else if (indexed === false) notIndexedCount++
+            else unknownCount++
+            results.push({ id: p.id, slug: p.slug, namaProduk: p.name, source: 'sgm', indexed, rank, hasImage: !!p.imageUrl })
+          }))
         }
         return NextResponse.json({
           ok: true,
@@ -155,42 +123,40 @@ export async function POST(req: NextRequest) {
         db.iklanProduk.findMany({
           where: { status: 'approved' },
           select: { id: true, slug: true, namaProduk: true, seoJudul: true, gambarUrl: true },
-          take: 50,
+          take: 100,
         }),
         db.product.findMany({
           where: { isActive: true, categoryId: { in: [1, 9, 64, 73] } },
           select: { id: true, slug: true, name: true, seoTitle: true, seoH1: true, imageUrl: true },
-          take: 50,
+          take: 100,
         }),
       ])
       const results: any[] = []
       let indexedCount = 0, notIndexedCount = 0, unknownCount = 0
 
-      for (const it of iklans) {
-        const productUrl = `${SITE_BASE}/ruangiklan/${it.slug}`
-        const query = it.seoJudul || it.namaProduk
-        const { indexed, rank } = await detectGoogleIndex(productUrl, query)
-        const updateData: any = { lastCheckedAt: new Date() }
-        if (indexed !== null) updateData.googleIndexed = indexed
-        if (rank !== null) updateData.googleRank = rank
-        await db.iklanProduk.update({ where: { id: it.id }, data: updateData })
-        if (indexed === true) indexedCount++
-        else if (indexed === false) notIndexedCount++
-        else unknownCount++
-        results.push({ id: it.id, slug: it.slug, namaProduk: it.namaProduk, source: 'iklan', indexed, rank, hasImage: !!it.gambarUrl })
-      }
-      for (const p of prods) {
-        const productUrl = `${SITE_BASE}/produk/${p.slug}`
-        const query = p.seoTitle || p.seoH1 || p.name
-        const { indexed, rank } = await detectGoogleIndex(productUrl, query)
-        const updateData: any = { lastCheckedAt: new Date() }
-        if (indexed !== null) updateData.googleIndexed = indexed
-        if (rank !== null) updateData.googleRank = rank
-        await db.product.update({ where: { id: p.id }, data: updateData })
-        if (indexed === true) indexedCount++
-        else if (indexed === false) notIndexedCount++
-        else unknownCount++
-        results.push({ id: p.id, slug: p.slug, namaProduk: p.name, source: 'sgm', indexed, rank, hasImage: !!p.imageUrl })
+      // PARALLEL batch 8 (dulu sekuensial → 100 item × 2 fetch × 12s = timeout fungsi Vercel
+      // → Vercel balas halaman error non-JSON → client res.json() crash "Unexpected token").
+      const BATCH = 8
+      const items: Array<{ kind: 'iklan' | 'sgm'; it: any; productUrl: string; query: string }> = [
+        ...iklans.map(it => ({ kind: 'iklan' as const, it, productUrl: `${SITE_BASE}/ruangiklan/${it.slug}`, query: it.seoJudul || it.namaProduk })),
+        ...prods.map(p => ({ kind: 'sgm' as const, it: p, productUrl: `${SITE_BASE}/produk/${p.slug}`, query: p.seoTitle || p.seoH1 || p.name })),
+      ]
+      for (let i = 0; i < items.length; i += BATCH) {
+        await Promise.all(items.slice(i, i + BATCH).map(async ({ kind, it, productUrl, query }) => {
+          const { indexed, rank } = await detectGoogleIndex(productUrl, query)
+          const updateData: any = { lastCheckedAt: new Date() }
+          if (indexed !== null) updateData.googleIndexed = indexed
+          if (rank !== null) updateData.googleRank = rank
+          await updateRank(kind, it.id, updateData).catch(() => {})
+          if (indexed === true) indexedCount++
+          else if (indexed === false) notIndexedCount++
+          else unknownCount++
+          results.push({
+            id: it.id, slug: it.slug, namaProduk: kind === 'iklan' ? it.namaProduk : it.name,
+            source: kind, indexed, rank,
+            hasImage: !!(kind === 'iklan' ? it.gambarUrl : it.imageUrl),
+          })
+        }))
       }
 
       return NextResponse.json({

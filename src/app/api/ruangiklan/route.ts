@@ -330,6 +330,11 @@ export async function DELETE(req: NextRequest) {
     const id = url.searchParams.get('id')
     if (!id) return NextResponse.json({ error: 'id wajib' }, { status: 400 })
 
+    // Master-Slave antar website: hapus iklan ini TIDAK boleh mengganggu data website lain.
+    // UNLINK semua slave yang menunjuk ke iklan ini (masterId → null) → slave jadi
+    // standalone di website masing-masing; barulah hapus iklan terpilih.
+    await db.product.updateMany({ where: { masterId: id }, data: { masterId: null } }).catch(() => {})
+    await db.iklanProduk.updateMany({ where: { masterId: id }, data: { masterId: null } }).catch(() => {})
     await db.iklanProduk.delete({ where: { id } })
     return NextResponse.json({ ok: true })
   } catch (e: any) {
