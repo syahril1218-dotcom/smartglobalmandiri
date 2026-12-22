@@ -151,6 +151,19 @@ export function AdminProducts() {
       alert('❌ Error: ' + (err.error || 'Gagal menyimpan produk'))
       return
     }
+    // Produk baru + user centang "sharing ke website lain" (master/slave) di form →
+    // langsung buka DistributeModal dengan produk yang barusan dibuat.
+    // API POST /api/products mengembalikan produk lengkap (termasuk id + name).
+    if (!editing && (data as any).distributeTargets?.length) {
+      try {
+        const created = await res.json()
+        if (created?.id) {
+          setShowForm(false); setEditing(null); fetchProducts()
+          setDistributing({ id: created.id, name: created.name || data.name })
+          return
+        }
+      } catch { /* fallthrough ke perilaku lama */ }
+    }
     setShowForm(false)
     setEditing(null)
     fetchProducts()
@@ -410,13 +423,24 @@ export function AdminProducts() {
               setBatchResult(`🪄 ${enhanceData.message}`)
               fetchProducts()
 
-              // LANGKAH 2: Cek index & rank Google (batch).
-              setBatchResult(prev => prev + '\n🔍 Cek index Google...')
+              // LANGKAH 2: Cek index & rank Google (batch) + RESUBMIT produk yang belum
+              // terindeks ke IndexNow PER-URL (solusi produk stiker/telephone/rumah kayu
+              // yang sulit muncul: engine diminta crawl halaman spesifik, bukan root saja).
+              setBatchResult(prev => prev + '\n🔍 Cek index Google + resubmit per-URL...')
               const res = await fetch('/api/ruangiklan/rank-tracking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check-all' }) })
               const data = await res.json()
               if (data.ok) {
                 setBatchResult(`✅ Selesai: ${data.indexed} terindeks, ${data.notIndexed} belum, ${data.unknown} unknown dari ${data.total} produk\n🪄 ${enhanceData.message}`)
                 fetchProducts()
+                // LANGKAH 2b: resubmit produk yang BELUM terindeks — ping IndexNow per-URL.
+                try {
+                  setBatchResult(prev => prev + '\n📡 Resubmit produk belum terindeks ke IndexNow (per-URL)...')
+                  const rs = await fetch('/api/seo/resubmit-products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+                  const rd = await rs.json()
+                  if (rd.ok) {
+                    setBatchResult(prev => prev + `\n📡 ${rd.message}\n   Contoh belum terindeks: ${(rd.notIndexedList || []).slice(0, 3).map((x: any) => x.name).join('; ')}...`)
+                  }
+                } catch { /* best-effort */ }
                 // LANGKAH 3: Buka GSC + mark "✓ Aktif inspeksi" (bulkGscInspect sudah set optimistic).
                 await bulkGscInspect(products.filter(p => p.isActive))
               } else { setBatchResult('❌ Gagal: ' + (data.error || 'unknown')) }
@@ -903,6 +927,14 @@ async function resizeAndSharpenToDataUrl(file: File): Promise<string> {
   })
 }
 
+// 🌐 Sharing targets utk tab "Sharing" di ProductForm (input produk baru).
+// id = id site yang dipakai DistributeModal/SITES (distribute-modal.tsx) — konsisten.
+const DISTRIBUTE_TARGETS: Array<{ id: 'cariruang' | 'otohub' | 'ruangiklan'; label: string; icon: string }> = [
+  { id: 'ruangiklan', label: 'Ruang Iklan (smartglobalmandiri.com/ruangiklan)', icon: '📢' },
+  { id: 'cariruang', label: 'CariRuang (smartglobalmandiri.com/cariruang)', icon: '🔎' },
+  { id: 'otohub', label: 'OtoHub (smartglobalmandiri.com/otohub)', icon: '🚗' },
+]
+
 export function ProductForm({ product, categories, onClose, onSave }: {
   product: Product | null
   categories: any[]
@@ -964,7 +996,10 @@ export function ProductForm({ product, categories, onClose, onSave }: {
   const [aiMockupLoading, setAiMockupLoading] = useState(false)
   const [aiMockups, setAiMockups] = useState<Array<{ url: string | null; label: string; description: string; error?: string }>>([])
   const [aiMockupStyle, setAiMockupStyle] = useState<'studio' | 'lifestyle' | 'showcase' | 'premium'>('studio')
-  const [tab, setTab] = useState<'data' | 'seo' | 'marketplace' | 'premium' | 'status'>('data') // 5 tab IDENTIK Ruang Iklan
+  const [tab, setTab] = useState<'data' | 'seo' | 'marketplace' | 'sharing' | 'premium' | 'status'>('data') // 6 tab — +Sharing (master/slave antar website)
+  // 🌐 Sharing (khusus produk BARU): website tujuan untuk auto-distribusi setelah simpan.
+  // DistributeModal (sama seperti tombol "Tarik ke Website Lain" di kartu) terbuka otomatis.
+  const [distributeTargets, setDistributeTargets] = useState<string[]>([])
 
   // Upload image file from laptop/PC — with auto-resize to 800x800 square
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1105,7 +1140,9 @@ export function ProductForm({ product, categories, onClose, onSave }: {
       return
     }
     setSaving(true)
-    onSave(form)
+    // 🌐 Sharing: sertakan pilihan website tujuan → parent onSave akan membuka
+    // DistributeModal setelah produk master tersimpan (lihat onSave handler di atas).
+    onSave({ ...form, distributeTargets: distributeTargets.length > 0 ? distributeTargets : undefined })
     setSaving(false)
   }
 
@@ -1121,6 +1158,7 @@ export function ProductForm({ product, categories, onClose, onSave }: {
               { id: 'data', label: '📣 Data Produk' },
               { id: 'seo', label: '📈 SEO + AI' },
               { id: 'marketplace', label: '🔗 Marketplace' },
+              { id: 'sharing', label: '🌐 Sharing' },
               { id: 'premium', label: '👑 Premium' },
               { id: 'status', label: '✅ Status' },
             ].map(t => (
@@ -1656,6 +1694,45 @@ export function ProductForm({ product, categories, onClose, onSave }: {
               <p className="text-[10px] text-gray-500 mt-2">Nonaktif = sembunyikan dari toko (soft delete). Produk tetap di DB + bisa diaktifkan lagi kapan saja.</p>
             </div>
             </>)}
+            {/* 🌐 SHARING (Master-Slave antar website) — hanya saat input produk BARU.
+                Produk ini jadi MASTER di website SGM; centang website tujuan untuk
+                membuat SLAVE otomatis setelah simpan (DistributeModal terbuka,
+                SEO+AI tiap website digenerate terpisah supaya tidak duplicate content). */}
+            {tab === 'sharing' && (
+              !product ? (<>
+                <div className="sm:col-span-2 bg-indigo-50 border border-indigo-100 rounded-lg p-3">
+                  <p className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+                    👑 Master-Slave: bagikan produk ini ke website lain
+                  </p>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-relaxed">
+                    Produk yang sedang Anda input ini akan menjadi <b>MASTER</b> (👑) di website SGM.
+                    Centang website tujuan untuk menjadikannya <b>SLAVE</b> (🔗) — produk muncul di
+                    semua website walau input sekali. Setelah Simpan, dialog distribusi terbuka untuk
+                    konfirmasi; SEO+AI tiap website bisa digenerate terpisah supaya tidak duplicate content.
+                  </p>
+                  <div className="mt-3 space-y-1.5">
+                    {DISTRIBUTE_TARGETS.map(t => (
+                      <label key={t.id} className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 cursor-pointer hover:bg-gray-50 bg-white">
+                        <input type="checkbox" checked={distributeTargets.includes(t.id)} onChange={() => setDistributeTargets(prev => prev.includes(t.id) ? prev.filter(x => x !== t.id) : [...prev, t.id])} className="accent-indigo-600" />
+                        <span className="text-xs font-semibold text-gray-800">{t.icon} {t.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {distributeTargets.length > 0 && (
+                    <p className="text-[10px] text-indigo-700 mt-2">✓ Setelah Simpan, dialog "Tarik ke Website Lain" terbuka otomatis untuk {distributeTargets.length} website: {distributeTargets.map(id => DISTRIBUTE_TARGETS.find(t => t.id === id)?.label).join(', ')}</p>
+                  )}
+                </div>
+              </>) : (<>
+                <div className="sm:col-span-2 bg-amber-50 border border-amber-100 rounded-lg p-3">
+                  <p className="text-xs font-bold text-amber-900">🌐 Sharing produk yang sudah ada</p>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-relaxed">
+                    Produk sudah tersimpan. Gunakan tombol <b>Tarik ke Website Lain</b> (🔍 ikon rantai di
+                    kartu produk) untuk menjadikan master/slave — pilihan ini hanya muncul saat input
+                    produk baru, karena master didefinisikan saat produk pertama dibuat.
+                  </p>
+                </div>
+              </>)
+            )}
           </div>
         </form>
         <DialogFooter>

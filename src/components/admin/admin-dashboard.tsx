@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   LayoutDashboard, Package, Megaphone, MessageSquare, Settings, LogOut,
   Store, Menu, X, ChevronRight, ChevronDown, TrendingUp,
@@ -241,7 +241,46 @@ export function AdminDashboard({ onExit, onLogout }: AdminDashboardProps) {
     onLogout()
   }
 
+  // Scroll position memory: saat pindah tab (mis. Products → Rank Tracker → kembali),
+  // posisi scroll list produk sering "hilang" dan user harus mencari ke bawah lagi.
+  // Fix: simpan window.scrollY per-tab sebelum pindah, restore saat kembali ke tab itu.
+  // Termasuk saat browser back/return dari halaman Google/GSC (sessionStorage bertahan).
+  const SCROLL_KEY = 'sgm-admin-tab-scroll'
+
+  // Simpan posisi scroll window saat meninggalkan tab (pindah tab / unload).
+  const saveScroll = useCallback(() => {
+    try {
+      if ((window.scrollY || 0) > 40) { // hanya kalau memang discroll
+        const map = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}')
+        map[tab] = window.scrollY
+        sessionStorage.setItem(SCROLL_KEY, JSON.stringify(map))
+      }
+    } catch {}
+  }, [tab])
+
+  // Restore posisi scroll saat masuk tab (setelah render konten — tunggu layout).
+  useEffect(() => {
+    let top = 0
+    try { top = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}')[tab] || 0 } catch {}
+    if (top > 0) {
+      requestAnimationFrame(() => { window.scrollTo(0, top) })
+    }
+    return () => { saveScroll() } // simpan saat unmount (pindah tab)
+  }, [tab, saveScroll])
+
+  // Simpan juga saat refresh / pindah halaman (buka Google rank di tab lain → kembali).
+  useEffect(() => {
+    const onHide = () => saveScroll()
+    window.addEventListener('beforeunload', onHide)
+    window.addEventListener('pagehide', onHide)
+    return () => {
+      window.removeEventListener('beforeunload', onHide)
+      window.removeEventListener('pagehide', onHide)
+    }
+  }, [saveScroll])
+
   const handleLeafClick = (leafId: Tab) => {
+    saveScroll() // simpan posisi list produk sebelum pindah tab
     setTab(leafId)
     setSidebarOpen(false)
   }

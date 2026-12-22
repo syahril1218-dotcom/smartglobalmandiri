@@ -129,9 +129,9 @@ export function ProductCard({ product, onClick, className }: ProductCardProps) {
             {(product.viewCount ?? 0) > 0 && (
               <>
                 <span className="text-gray-300">|</span>
-                <span className="flex items-center gap-0.5 text-blue-500">
+                <span className="flex items-center gap-0.5 text-blue-500" title="Jumlah dilihat (views)">
                   <Eye className="h-2.5 w-2.5" />
-                  {formatNumber(product.viewCount || 0)}
+                  {formatNumber(product.viewCount || 0)} dilihat
                 </span>
               </>
             )}
