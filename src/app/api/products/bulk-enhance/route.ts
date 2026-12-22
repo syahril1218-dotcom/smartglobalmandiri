@@ -64,18 +64,16 @@ export async function POST(req: NextRequest) {
   try {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
     const body = await req.json().catch(() => ({}))
-    const siteId: string | undefined = body?.siteId  // 'cariruang' | 'otohub' | undefined (SGM utama)
-    // Sub-site scope: filter produk siteId tertentu. SGM utama: siteId=null (categoryId in [1,9,64,73]).
-    // Fix: dulu `where: {}` (tanpa siteId) → SGM utama ikut memproses SEMUA produk termasuk
-    // SLAVE website lain (cariruang/otohub) — lambat + mengubah SEO field produk site lain.
-    // Sekarang SGM utama hanya proses master-nya sendiri (siteId=null DAN bukan slave masterId).
-    let products: any[]
-    if (siteId) {
-      products = await db.product.findMany({ where: { siteId }, include: { category: true } })
-    } else {
-      const all = await db.product.findMany({ where: { siteId: null }, include: { category: true } })
-      products = (all as any[]).filter(p => !p.masterId)
-    }
+    const siteId: string | undefined = body?.siteId  // 'cariruang' | 'otohub' | undefined = SEMUA WEBSITE
+    // Scope: siteId tertentu → hanya produk site itu. TANPA siteId → SEMUA WEBSITE
+    // (SGM utama + cariruang + otohub) — tombol "Auto-Detect Semua Produk" /
+    // "Submit semua ke IndexNow" harus mencakup semua website (permintaan user).
+    // SEMUA produk di setiap site diproses: master maupun slave punya SEO+AI per-site
+    // sendiri (siteId berbeda) — keduanya perlu di-revise + ping IndexNow dengan URL
+    // canonical site masing-masing.
+    const products: any[] = siteId
+      ? await db.product.findMany({ where: { siteId }, include: { category: true } })
+      : await db.product.findMany({ where: {}, include: { category: true } })
     let enhancedCount = 0
     let fieldsFilled = 0
     let keywordsRegenerated = 0
@@ -84,7 +82,8 @@ export async function POST(req: NextRequest) {
     for (const p of products) {
       const hargaStr = p.price ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(Number(p.price)) : ''
       // Auto-fill Nama Toko/Brand per marketplace: cariruang→CariRuang, otohub→OtoHub, SGM→SGM.
-      const cpToko = siteId ? siteId.charAt(0).toUpperCase() + siteId.slice(1) : 'SGM'
+      const tokoSite = p.siteId || siteId
+      const cpToko = tokoSite ? tokoSite.charAt(0).toUpperCase() + tokoSite.slice(1) : 'SGM'
       const cpLokasi = p.location || ''
       const kategori = (p as any).category?.name || 'lainnya'
       const updates: any = {}
@@ -114,16 +113,17 @@ export async function POST(req: NextRequest) {
     }
 
     // === FASE 2: Ping IndexNow (Bing/Yandex/Naver) — best-effort, concurrent batch 10 ===
-    // Sub-site (cariruang/otohub) → URL /{siteId}/{slug}; SGM utama → /produk/{slug}.
+    // URL canonical PER-SITE: SGM utama → /produk/{slug}, sub-site → /{siteId}/{slug}.
+    // (semua website harus terping — permintaan user: Auto-Detect/Submit semua website)
     const active = products.filter(p => p.isActive !== false && p.slug)
+    const canonicalUrl = (p: any) => p.siteId ? `${siteUrl}/${p.siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`
     let indexNowOk = 0
     const BATCH = 10
     for (let i = 0; i < active.length; i += BATCH) {
       const batch = active.slice(i, i + BATCH)
       await Promise.all(batch.map(async p => {
         try {
-          const url = siteId ? `${siteUrl}/${siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`
-          const r = await pingContentIndexNow(url, siteUrl)
+          const r = await pingContentIndexNow(canonicalUrl(p), siteUrl)
           if (r.some(x => x.ok)) indexNowOk++
         } catch {}
       }))
@@ -136,7 +136,14 @@ export async function POST(req: NextRequest) {
       data: { googleIndexed: true, gscSubmittedAt: now },
     }).catch(() => {})))
 
-    const brandLabel = siteId ? siteId.charAt(0).toUpperCase() + siteId.slice(1) : 'SGM'
+    // Breakdown per-site utk pesan hasil (transparan: semua website tercakup).
+    const perSite: Record<string, number> = {}
+    for (const p of products) {
+      const key = p.siteId || 'SGM'
+      perSite[key] = (perSite[key] || 0) + 1
+    }
+    const perSiteLabel = Object.entries(perSite).map(([k, n]) => `${k} ${n}`).join(' · ')
+    const brandLabel = siteId ? siteId.charAt(0).toUpperCase() + siteId.slice(1) : `SEMUA WEBSITE (${perSiteLabel})`
     return NextResponse.json({
       ok: true,
       total: products.length,
@@ -145,6 +152,7 @@ export async function POST(req: NextRequest) {
       keywordsRegenerated,
       indexNowOk,
       indexNowTotal: active.length,
+      perSite,
       message: `${enhancedCount}/${products.length} produk ${brandLabel} di-revise. ${fieldsFilled} field kosong diisi (SEO+AI 8 field). ${keywordsRegenerated} keyword list di-regenerate (5000). IndexNow: ${indexNowOk}/${active.length} pinged OK. Semua ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC".`,
     })
   } catch (e: any) {

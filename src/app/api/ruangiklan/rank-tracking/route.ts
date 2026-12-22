@@ -119,6 +119,9 @@ export async function POST(req: NextRequest) {
           results,
         })
       }
+      // Default (tanpa siteId): SEMUA WEBSITE — iklan seller + produk SGM utama + produk
+      // sub-site (cariruang/otohub/ruangiklan). Fix: dulu filter categoryId in [1,9,64,73]
+      // padahal kategori aktual SGM utama = [3,4,10] → hampir semua produk SGM TERLEWAT.
       const [iklans, prods] = await Promise.all([
         db.iklanProduk.findMany({
           where: { status: 'approved' },
@@ -126,9 +129,9 @@ export async function POST(req: NextRequest) {
           take: 100,
         }),
         db.product.findMany({
-          where: { isActive: true, categoryId: { in: [1, 9, 64, 73] } },
-          select: { id: true, slug: true, name: true, seoTitle: true, seoH1: true, imageUrl: true },
-          take: 100,
+          where: { isActive: true },
+          select: { id: true, slug: true, name: true, seoTitle: true, seoH1: true, imageUrl: true, siteId: true },
+          take: 200,
         }),
       ])
       const results: any[] = []
@@ -136,10 +139,16 @@ export async function POST(req: NextRequest) {
 
       // PARALLEL batch 8 (dulu sekuensial → 100 item × 2 fetch × 12s = timeout fungsi Vercel
       // → Vercel balas halaman error non-JSON → client res.json() crash "Unexpected token").
+      // URL canonical per-site: SGM utama → /produk/{slug}, sub-site → /{siteId}/{slug}.
       const BATCH = 8
       const items: Array<{ kind: 'iklan' | 'sgm'; it: any; productUrl: string; query: string }> = [
         ...iklans.map(it => ({ kind: 'iklan' as const, it, productUrl: `${SITE_BASE}/ruangiklan/${it.slug}`, query: it.seoJudul || it.namaProduk })),
-        ...prods.map(p => ({ kind: 'sgm' as const, it: p, productUrl: `${SITE_BASE}/produk/${p.slug}`, query: p.seoTitle || p.seoH1 || p.name })),
+        ...prods.map(p => ({
+          kind: 'sgm' as const,
+          it: p,
+          productUrl: p.siteId ? `${SITE_BASE}/${p.siteId}/${p.slug}` : `${SITE_BASE}/produk/${p.slug}`,
+          query: p.seoTitle || p.seoH1 || p.name,
+        })),
       ]
       for (let i = 0; i < items.length; i += BATCH) {
         await Promise.all(items.slice(i, i + BATCH).map(async ({ kind, it, productUrl, query }) => {

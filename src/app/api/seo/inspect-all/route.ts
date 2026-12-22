@@ -30,24 +30,27 @@ export async function POST(req: NextRequest) {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
 
     const [products, categories, iklan, articles, cards] = await Promise.all([
-      db.product.findMany({ where: { isActive: true }, select: { slug: true } }),
+      db.product.findMany({ where: { isActive: true }, select: { slug: true, siteId: true } }),
       db.category.findMany({ where: { isActive: true }, select: { id: true } }),
       db.iklanProduk.findMany({ where: { status: 'approved' }, select: { slug: true } }),
       db.article.findMany({ where: { isPublished: true }, select: { slug: true } }),
       db.digitalCard.findMany({ where: { isActive: true }, select: { slug: true } }),
     ])
 
-    const urlList: string[] = [
-      siteUrl,
-      `${siteUrl}/sitemap.xml`,
-      // Halaman static penting (Ruang Iklan + Kartu Nama Digital)
+    // Landing sub-site (semua website harus terping — SGM + Ruang Iklan + CariRuang + OtoHub)
+    const subSiteLandings = [
       `${siteUrl}/ruangiklan`,
+      `${siteUrl}/cariruang`,
+      `${siteUrl}/otohub`,
       `${siteUrl}/digital-card`,
       `${siteUrl}/ruangiklan/pasang-iklan`,
     ]
-    // Produk SGM — canonical SSR URL
+
+    const urlList: string[] = [siteUrl, `${siteUrl}/sitemap.xml`, ...subSiteLandings]
+    // Produk SEMUA WEBSITE — canonical SSR URL per-site:
+    // SGM utama → /produk/{slug}; sub-site → /{siteId}/{slug} (cariruang/otohub/ruangiklan).
     for (const p of products) {
-      urlList.push(`${siteUrl}/produk/${p.slug}`)
+      urlList.push(p.siteId ? `${siteUrl}/${p.siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`)
     }
     // Iklan seller (approved)
     for (const it of iklan) {
@@ -96,7 +99,7 @@ export async function POST(req: NextRequest) {
       results,
       message:
         successCount > 0
-          ? `✅ ${urlList.length} URLs (produk ${products.length} · iklan ${iklan.length} · kartu ${cards.length} · artikel ${articles.length}) disubmit ke ${successCount} search engine!\n\nBing/Yandex index 8-24 jam. Google via sitemap (1-7 hari) — tidak perlu Request Indexing manual.`
+          ? `✅ ${urlList.length} URLs SEMUA WEBSITE (produk ${products.length} · iklan ${iklan.length} · kartu ${cards.length} · artikel ${articles.length}) disubmit ke ${successCount} search engine!\n\nBing/Yandex index 8-24 jam. Google via sitemap (1-7 hari) — tidak perlu Request Indexing manual.`
           : '❌ Gagal submit. Pastikan file /sgm-seo-key.txt dapat diakses publik.',
     })
   } catch (e: any) {

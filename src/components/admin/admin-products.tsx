@@ -49,6 +49,7 @@ interface Product {
   isPremium?: boolean | null
   isActive: boolean
   categoryId: number
+  siteId?: string | null       // null = SGM utama; 'cariruang'/'otohub'/'ruangiklan' = sub-site
   category?: { id: number; name: string; slug?: string } | null
 }
 
@@ -96,6 +97,7 @@ export function AdminProducts() {
     const params = new URLSearchParams()
     if (search) params.set('q', search)
     if (filterCat !== 'all') params.set('category', filterCat)
+    params.set('siteId', 'all')   // SEMUA WEBSITE: SGM + CariRuang + OtoHub (tanpa filter site)
     params.set('limit', '100')
     const res = await fetch(`/api/products?${params}`)
     const data = await res.json()
@@ -237,7 +239,11 @@ export function AdminProducts() {
   // === Per-card actions (parity Ruang Iklan showcase gallery) ===
   const GSC_PROPERTY = 'https://smartglobalmandiri.com/'
   const gscUrl = () => `https://search.google.com/search-console?resource_id=${encodeURIComponent(GSC_PROPERTY)}`
-  const publicUrl = (p: Product) => `https://smartglobalmandiri.com/produk/${p.slug}`
+  // URL canonical PER-SITE: SGM utama → /produk/{slug}; sub-site → /{siteId}/{slug}.
+  // (semua website: SGM, CariRuang, OtoHub, Ruang Iklan)
+  const publicUrl = (p: Product) => p.siteId
+    ? `https://smartglobalmandiri.com/${p.siteId}/${p.slug}`
+    : `https://smartglobalmandiri.com/produk/${p.slug}`
 
   const toggleFeatured = async (p: Product) => {
     setSettingsBusy(`${p.id}-featured`)
@@ -308,7 +314,7 @@ export function AdminProducts() {
     const firstUrl = publicUrl(productList[0])
     try { await navigator.clipboard.writeText(firstUrl) } catch {}
     window.open(gscUrl(), '_blank', 'noopener,noreferrer')
-    alert(`🔍 GSC dibuka — ${productList.length} produk SGM ditandai "Aktif inspeksi". URL produk pertama tersalin: ${firstUrl}`)
+    alert(`🔍 GSC dibuka — ${productList.length} produk SEMUA WEBSITE ditandai "Aktif inspeksi". URL produk pertama tersalin: ${firstUrl}`)
   }
 
   // Auto-fill Nama Toko/Brand — default ke "SGM" kalau cpToko kosong (Produk SGM utama).
@@ -421,7 +427,7 @@ export function AdminProducts() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Auto-Detect Semua Produk SGM?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
+            if (!confirm('Auto-Detect Semua Produk — SEMUA WEBSITE (SGM + CariRuang + OtoHub + Ruang Iklan)?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong + regenerate 5000 keyword (produk semua website).\n🔍 LANGKAH 2: Cek index & rank Google per-URL canonical tiap website.\n📡 LANGKAH 2b: Resubmit produk belum terindeks ke IndexNow per-URL.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
             setAutoDetecting(true); setBatchResult(null)
             try {
               // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance) — isi field kosong + regenerate keywords.
@@ -471,11 +477,14 @@ export function AdminProducts() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Submit SEMUA produk SGM ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 5000 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.')) return
+            if (!confirm('Submit SEMUA produk SEMUA WEBSITE (SGM + CariRuang + OtoHub) ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: field kosong diisi + regenerate 5000 keyword (produk semua website).\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari. URL canonical per-website dipakai.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.')) return
             setBulkLoading('submit-all')
             try {
               const res = await fetch('/api/products/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
-              const d = await res.json()
+              // Guard: server timeout/5xx bisa balas HTML error page (bukan JSON) — jangan crash .json().
+              const resTxt = await res.text()
+              let d: any = {}
+              try { d = JSON.parse(resTxt) } catch { d = { error: `Server balas non-JSON (HTTP ${res.status}) — kemungkinan timeout, coba lagi` } }
               if (!res.ok) { alert('❌ ' + (d.error || 'Gagal')); return }
               alert(`✅ ${d.message}`); fetchProducts()
               await bulkGscInspect(products.filter(p => p.isActive))
