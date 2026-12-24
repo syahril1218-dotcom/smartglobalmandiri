@@ -525,6 +525,7 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
 
   const intervalLabel: Record<string, string> = {
     '1day': 'harian (tiap 1 hari)',
+    '3days': '3 hari',
     '1week': '1 minggu',
     '2weeks': '2 minggu',
     '1month': '1 bulan',
@@ -665,6 +666,7 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
             className="mt-1 w-full h-9 px-3 rounded-md border border-input bg-background text-sm"
           >
             <option value="1day">Harian (1 hari)</option>
+            <option value="3days">3 Hari</option>
             <option value="1week">1 Minggu (recommended)</option>
             <option value="2weeks">2 Minggu</option>
             <option value="1month">1 Bulan</option>

@@ -209,6 +209,29 @@ export function seoFallbackText(field: SeoTextField, o: SeoFallbackInput): strin
   }
 }
 
+/**
+ * Fallback DESKRIPSI PRODUK (isi halaman, bukan meta tag) — dipakai /api/ruangiklan/ai-generate-seo
+ * saat field 'deskripsi' diminta tapi AI tidak tersedia. Paragraf natural, bukan meta pendek.
+ */
+export function productBodyFallback(o: SeoFallbackInput): string {
+  const nama = norm(o.namaProduk)
+  const toko = norm(o.cpToko) || 'SGM Store'
+  const lokasi = norm(o.cpLokasi)
+  const harga = norm(o.harga)
+  const kat = norm(o.kategori) || 'produk'
+  const detail = String(o.deskripsi ?? '').replace(/\s+/g, ' ').trim()
+  const manfaat = detail
+    ? clipWords(detail, 160)
+    : `${kat} berkualitas dengan kondisi terjamin — cocok buat kebutuhan rumah, kantor, maupun bisnis`
+  return (
+    `${nama} siap dikirim dari ${toko}${lokasi ? ` (${lokasi})` : ''}. ` +
+    `${kat} ini pilihan tepat buat kamu yang lagi nyari ${kat.toLowerCase()} yang nggak bikin kantong bolong${harga ? ` — harga mulai ${harga}` : ''}. ` +
+    `${manfaat}. ` +
+    `Pengiriman cepat & aman ke seluruh Indonesia, barang dicek dulu sebelum dikirim. ` +
+    `Masih ragu atau mau tanya stok? Chat ${toko} sekarang — fast respon, langsung dijawab adminnya 🛒🚚💬`
+  )
+}
+
 export function formatHargaIDR(price: unknown): string {
   const num = Number(price)
   return Number.isFinite(num) && num > 0

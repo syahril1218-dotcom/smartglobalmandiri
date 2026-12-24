@@ -1001,6 +1001,7 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
             : field === 'seoDeskripsi' ? 'seoDescription'
             : field === 'seoKeywords' ? 'seoKeywordsList'
             : field === 'seoH1' ? 'seoH1'
+            : field === 'deskripsi' ? 'description'
             : null
           if (dbField) {
             similar = prods
@@ -1368,7 +1369,9 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
                 </div>
               </div>
 
-              <FieldTextarea label="Deskripsi Produk" value={form.deskripsi} onChange={(v) => set('deskripsi', v)} rows={4} />
+              {/* Deskripsi Produk + tombol ✨ SEO+AI / ↻ Refresh (variasi baru tiap klik, anti-duplikat) + Copy.
+                  Semua website (SGM, CariRuang, OtoHub, Ruang Iklan) memakai modal ini. */}
+              <FieldTextareaWithAI label="Deskripsi Produk" field="deskripsi" value={form.deskripsi} onChange={(v) => set('deskripsi', v)} onAI={handleAIGenerate} loading={aiLoading === 'deskripsi'} variationCount={aiVariation.deskripsi || 0} rows={4} placeholder="Deskripsi yang tampil di halaman iklan — klik ✨ SEO+AI untuk buat teks baru yang berbeda dari produk lain" />
 
               {/* Data CP lengkap */}
               <div className="border-t pt-3 mt-3">
@@ -1794,6 +1797,56 @@ function FieldSelect({ label, value, onChange, options }: {
   )
 }
 
+// === Tombol AI + Copy (dipakai FieldWithAI & FieldTextareaWithAI) ===
+// ✨ SEO+AI saat field kosong, ↻ Refresh saat sudah terisi (tiap klik = variasi baru, anti-duplikat).
+// Copy = salin isi field ke clipboard (fallback execCommand utk browser lama / non-secure context).
+function FieldAiCopyButtons({ value, onAI, loading, variationCount = 0 }: {
+  value: any; onAI: () => void; loading: boolean; variationCount?: number
+}) {
+  const [copied, setCopied] = useState(false)
+  const hasValue = String(value ?? '').trim().length > 0
+  const copy = async () => {
+    const text = String(value ?? '')
+    if (!text.trim()) return
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = text
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand('copy')
+        ta.remove()
+      } catch {}
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        onClick={onAI}
+        disabled={loading}
+        type="button"
+        title={hasValue ? `Re-generate AI — variasi baru, beda dari isi sekarang (variasi ke-${variationCount + 1})` : 'Generate AI (SEO) untuk field ini'}
+        className="text-[10px] bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 disabled:opacity-50 text-white font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
+      >
+        {loading ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> AI...</> : <><Wand2 className="h-2.5 w-2.5" /> {hasValue ? '↻ Refresh' : '✨ SEO+AI'}</>}
+      </button>
+      <button
+        onClick={copy}
+        disabled={!hasValue}
+        type="button"
+        title="Copy isi field ke clipboard"
+        className="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-2 py-0.5 rounded-full flex items-center gap-1 disabled:opacity-40"
+      >
+        {copied ? '✓ Tersalin' : 'Copy'}
+      </button>
+    </div>
+  )
+}
+
 // === Field with AI button ===
 function FieldWithAI({ label, field, value, onChange, onAI, loading, placeholder, variationCount = 0 }: {
   label: string; field: string; value: any; onChange: (v: string) => void;
@@ -1803,15 +1856,7 @@ function FieldWithAI({ label, field, value, onChange, onAI, loading, placeholder
     <div>
       <div className="flex items-center justify-between mb-1">
         <label className="text-xs font-bold text-gray-700">{label}</label>
-        <button
-          onClick={() => onAI(field)}
-          disabled={loading}
-          type="button"
-          title={variationCount > 0 ? `Re-generate AI (variasi ke-${variationCount + 1}) — hasil akan berbeda dari versi sebelumnya` : 'Generate AI untuk field ini'}
-          className="text-[10px] bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 disabled:opacity-50 text-white font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
-        >
-          {loading ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> AI...</> : <><Wand2 className="h-2.5 w-2.5" /> AI{variationCount > 0 ? `×${variationCount + 1}` : ''}</>}
-        </button>
+        <FieldAiCopyButtons value={value} onAI={() => onAI(field)} loading={loading} variationCount={variationCount} />
       </div>
       <input
         type="text"
@@ -1832,15 +1877,7 @@ function FieldTextareaWithAI({ label, field, value, onChange, onAI, loading, row
     <div>
       <div className="flex items-center justify-between mb-1">
         <label className="text-xs font-bold text-gray-700">{label}</label>
-        <button
-          onClick={() => onAI(field)}
-          disabled={loading}
-          type="button"
-          title={variationCount > 0 ? `Re-generate AI (variasi ke-${variationCount + 1}) — hasil akan berbeda dari versi sebelumnya` : 'Generate AI untuk field ini'}
-          className="text-[10px] bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 disabled:opacity-50 text-white font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
-        >
-          {loading ? <><Loader2 className="h-2.5 w-2.5 animate-spin" /> AI...</> : <><Wand2 className="h-2.5 w-2.5" /> AI{variationCount > 0 ? `×${variationCount + 1}` : ''}</>}
-        </button>
+        <FieldAiCopyButtons value={value} onAI={() => onAI(field)} loading={loading} variationCount={variationCount} />
       </div>
       <textarea
         value={value || ''}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
-import { clipWords, seoFallbackText, SEO_FIELD_LIMIT, SEO_TEXT_FIELDS, type SeoTextField } from '@/lib/seo-text'
+import { clipWords, productBodyFallback, seoFallbackText, SEO_FIELD_LIMIT, SEO_TEXT_FIELDS, type SeoTextField } from '@/lib/seo-text'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -10,7 +10,8 @@ export const maxDuration = 30
  * Body: { field, namaProduk, kategori, harga, deskripsi, cpToko, cpLokasi,
  *         existingValue?, variation?, similarProducts? }
  * field: seoJudul | seoDeskripsi | seoKeywords | seoH1 | seoH2 | seoH3 |
- *        iklanHooked | floatingWaText | closingIklan | shareWaText
+ *        iklanHooked | floatingWaText | closingIklan | shareWaText | deskripsi
+ *        ('deskripsi' = isi halaman Deskripsi Produk, bukan meta tag — anti-duplikat antar produk)
  * Returns: { content: string }
  *
  * Konten dibuat SANGAT HUMANIS — bahasa Indonesia natural, ramah, persuasif,
@@ -42,7 +43,8 @@ export async function POST(req: NextRequest) {
     if (!field || !namaProduk) {
       return NextResponse.json({ error: 'field & namaProduk wajib' }, { status: 400 })
     }
-    if (!(SEO_TEXT_FIELDS as readonly string[]).includes(field)) {
+    const isBodyDesc = field === 'deskripsi'
+    if (!isBodyDesc && !(SEO_TEXT_FIELDS as readonly string[]).includes(field)) {
       return NextResponse.json({ error: `Field "${String(field).slice(0, 40)}" tidak dikenal` }, { status: 400 })
     }
     const seoField = field as SeoTextField
@@ -51,7 +53,9 @@ export async function POST(req: NextRequest) {
     const toko = cpToko || 'Ruang Iklan'
     const lokasi = cpLokasi || ''
     const descShort = (deskripsi || '').slice(0, 280).replace(/\s+/g, ' ').trim()
-    const fallback = seoFallbackText(seoField, { namaProduk, kategori, harga: hargaStr, cpToko: toko, cpLokasi: lokasi, deskripsi })
+    const fallback = isBodyDesc
+      ? productBodyFallback({ namaProduk, kategori, harga: hargaStr, cpToko: toko, cpLokasi: lokasi, deskripsi })
+      : seoFallbackText(seoField, { namaProduk, kategori, harga: hargaStr, cpToko: toko, cpLokasi: lokasi, deskripsi })
 
     // Dynamic import z-ai — endpoint internal-api.z.ai hanya reachable dari sandbox z.ai.
     // Jika gagal (Vercel prod), graceful degrade ke template fallback yang sudah humanis.
@@ -136,6 +140,9 @@ Buat CLOSING — text penutup di bawah halaman + CTA WhatsApp. 2-3 baris, natura
       shareWaText: `${ctx}
 
 Buat text SHARE WhatsApp — yang dikirim user saat share produk ke teman/grup. Natural, ringkas, bikin penasaran: produk + harga + daya tarik + ajakan lihat. Pakai emoji 🔥💰👉. Jangan tulis link actual (auto ditambah). Contoh gaya: "🔥 ${namaProduk}\n💰 Harga ${hargaStr || 'spesial!'}\nLihat & pesan sekarang ya 👉". Tanpa quote.`,
+      deskripsi: `${ctx}
+
+Buat DESKRIPSI PRODUK untuk isi halaman iklan (bukan meta tag): paragraf mengalir 4-6 kalimat (±350-600 karakter), TANPA bullet/heading/label. Isi: apa produknya + buat siapa + 2-3 manfaat/fitur nyata dari detail yang diberikan + kondisi/garansi/pengiriman + ajakan tanya-chat WhatsApp. Bahasa Indonesia natural & ramah kayak penjual asli, emoji 2-4 buah yang relevan (🛒🔥✅🚚💬). Sebut nama produk & kategori secara alami. PENTING: hasil HARUS berbeda dari deskripsi produk-produk lain di toko yang sama — jangan pakai template kalimat pembuka yang sama. Tanpa quote, tanpa kata "Deskripsi:" di awal.`,
     }
 
     const userPrompt = fieldPrompts[field] || fieldPrompts.seoJudul
@@ -171,16 +178,23 @@ Buat text SHARE WhatsApp — yang dikirim user saat share produk ke teman/grup. 
     }
     cleaned = cleaned.replace(/^(seo\s*(judul|deskripsi|keywords|h1|h2|h3)|judul|h1|h2|h3|title|description)\s*[:\-]\s*/i, '')
     // Batas panjang per field: potong di batas kata (bukan mentah) bila AI melebihi batas.
-    const limit = SEO_FIELD_LIMIT[seoField]
-    if (limit) cleaned = clipWords(cleaned, limit)
+    if (isBodyDesc) {
+      // Deskripsi produk = isi halaman: lebih panjang dari meta (bukan batas SEO_FIELD_LIMIT).
+      cleaned = clipWords(cleaned, 900)
+    } else {
+      const limit = SEO_FIELD_LIMIT[seoField]
+      if (limit) cleaned = clipWords(cleaned, limit)
+    }
 
     return NextResponse.json({ ok: true, content: cleaned, source: 'ai' })
   } catch (e: any) {
     console.error('AI generate SEO error:', e)
-    const field = body?.field as SeoTextField
-    const fallback = SEO_TEXT_FIELDS.includes(field)
-      ? seoFallbackText(field, { namaProduk: body?.namaProduk, kategori: body?.kategori, harga: '', cpToko: body?.cpToko, cpLokasi: body?.cpLokasi, deskripsi: body?.deskripsi })
-      : ''
+    const field: string = typeof body?.field === 'string' ? body.field : ''
+    const fallback = field === 'deskripsi'
+      ? productBodyFallback({ namaProduk: body?.namaProduk, kategori: body?.kategori, harga: '', cpToko: body?.cpToko, cpLokasi: body?.cpLokasi, deskripsi: body?.deskripsi })
+      : (SEO_TEXT_FIELDS as readonly string[]).includes(field)
+        ? seoFallbackText(field as SeoTextField, { namaProduk: body?.namaProduk, kategori: body?.kategori, harga: '', cpToko: body?.cpToko, cpLokasi: body?.cpLokasi, deskripsi: body?.deskripsi })
+        : ''
     return NextResponse.json({ ok: true, content: fallback, source: 'template' })
   }
 }

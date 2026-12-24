@@ -22,6 +22,7 @@ import { sitemapBaseUrl } from '@/lib/sitemap'
 
 export const INTERVAL_DAYS: Record<string, number> = {
   '1day': 1,
+  '3days': 3,
   '1week': 7,
   '2weeks': 14,
   '1month': 30,

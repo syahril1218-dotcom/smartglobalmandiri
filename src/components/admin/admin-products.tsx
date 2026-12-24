@@ -1019,6 +1019,12 @@ export function ProductForm({ product, categories, onClose, onSave }: {
   )
   // AI generation states
   const [aiContentLoading, setAiContentLoading] = useState(false)
+  // 🪄 SEO+AI utk "Deskripsi Lengkap" (permintaan user: tombol SEO+AI/Refresh + Copy di form
+  // Tambah Produk, semua website) — variasi baru tiap klik supaya deskripsi antar produk tidak sama.
+  const [descAiLoading, setDescAiLoading] = useState(false)
+  const [descVariation, setDescVariation] = useState(0)
+  const [descCopied, setDescCopied] = useState(false)
+  const [descSimilarCache, setDescSimilarCache] = useState<string[]>([])
   const [aiMockupLoading, setAiMockupLoading] = useState(false)
   const [aiMockups, setAiMockups] = useState<Array<{ url: string | null; label: string; description: string; error?: string }>>([])
   const [aiMockupStyle, setAiMockupStyle] = useState<'studio' | 'lifestyle' | 'showcase' | 'premium'>('studio')
@@ -1058,6 +1064,58 @@ export function ProductForm({ product, categories, onClose, onSave }: {
     } finally {
       setUploading(false)
       e.target.value = ''
+    }
+  }
+
+  // 🪄 SEO+AI khusus "Deskripsi Lengkap" — panggil endpoint yg sama dgn form iklan
+  // (/api/ruangiklan/ai-generate-seo, field 'deskripsi'): teks baru tiap klik, menghindari
+  // deskripsi yang sama dengan produk sejenis (similarProducts = deskripsi produk kategori sama).
+  const handleDescriptionAI = async () => {
+    if (!form.name.trim()) {
+      alert('❌ Isi Nama Produk dulu sebelum generate dengan AI')
+      return
+    }
+    setDescAiLoading(true)
+    try {
+      let similar = descSimilarCache
+      if (similar.length === 0 && form.categoryId) {
+        try {
+          const r = await fetch(`/api/products?category=${form.categoryId}&limit=20`)
+          const d = await r.json()
+          similar = ((d.products || []) as any[])
+            .map((p: any) => p.description)
+            .filter((v: any) => v && typeof v === 'string' && v.trim().length > 40 && v.trim() !== String(form.description || '').trim())
+            .filter((v: string, i: number, a: string[]) => a.indexOf(v) === i)
+            .slice(0, 5)
+          setDescSimilarCache(similar)
+        } catch {}
+      }
+      const res = await fetch('/api/ruangiklan/ai-generate-seo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          field: 'deskripsi',
+          namaProduk: form.name,
+          kategori: categories.find(c => c.id === Number(form.categoryId))?.name || '',
+          harga: form.price,
+          deskripsi: form.description,
+          cpToko: 'SGM Store',
+          cpLokasi: form.location || '',
+          existingValue: form.description || '',
+          variation: descVariation,
+          similarProducts: similar,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'AI gagal')
+      const content = data.content || data.fallback || ''
+      if (!content) throw new Error('Hasil AI kosong')
+      setForm(prev => ({ ...prev, description: content }))
+      setDescVariation(v => v + 1)
+    } catch (e: any) {
+      alert('AI Error: ' + e.message)
+    } finally {
+      setDescAiLoading(false)
     }
   }
 
@@ -1442,8 +1500,48 @@ export function ProductForm({ product, categories, onClose, onSave }: {
               <Textarea value={form.shortDesc} onChange={(e) => setForm({ ...form, shortDesc: e.target.value })} rows={2} className="mt-1" />
             </div>
             <div className="sm:col-span-2">
-              <Label className="text-xs">Deskripsi Lengkap</Label>
+              <div className="flex items-center justify-between">
+                <Label className="text-xs">Deskripsi Lengkap (Deskripsi Produk)</Label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleDescriptionAI}
+                    disabled={descAiLoading || !form.name.trim()}
+                    title={String(form.description || '').trim() ? `Re-generate AI — variasi baru, beda dari isi sekarang (variasi ke-${descVariation + 1})` : 'Generate deskripsi produk dengan AI (anti-duplikat antar produk)'}
+                    className="flex items-center gap-1 text-[10px] bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold px-2 py-1 rounded-full hover:opacity-90 disabled:opacity-50"
+                  >
+                    {descAiLoading ? <><Loader2 className="h-3 w-3 animate-spin" /> AI...</> : <><Wand2 className="h-3 w-3" /> {String(form.description || '').trim() ? '↻ Refresh' : '✨ SEO+AI'}</>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const text = String(form.description || '')
+                      if (!text.trim()) return
+                      try { await navigator.clipboard.writeText(text) } catch {
+                        try {
+                          const ta = document.createElement('textarea')
+                          ta.value = text
+                          document.body.appendChild(ta)
+                          ta.select()
+                          document.execCommand('copy')
+                          ta.remove()
+                        } catch {}
+                      }
+                      setDescCopied(true)
+                      setTimeout(() => setDescCopied(false), 1500)
+                    }}
+                    disabled={!String(form.description || '').trim()}
+                    title="Copy isi deskripsi ke clipboard"
+                    className="flex items-center gap-1 text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-2 py-1 rounded-full disabled:opacity-40"
+                  >
+                    <Copy className="h-3 w-3" /> {descCopied ? '✓ Tersalin' : 'Copy'}
+                  </button>
+                </div>
+              </div>
               <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={5} className="mt-1" />
+              <p className="text-[10px] text-purple-600 mt-1">
+                💡 "✨ SEO+AI" / "↻ Refresh" membuat deskripsi baru yang berbeda dari produk lain (tiap klik = variasi berbeda) — hindari isi iklan yang sama persis.
+              </p>
             </div>
 
             {/* Data CP (Contact Person) — untuk Kartu Nama Digital (/knd/[slug]).
