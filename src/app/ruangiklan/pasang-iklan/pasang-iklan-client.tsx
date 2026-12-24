@@ -8,6 +8,7 @@ import {
   Star, Check, X, Upload, Loader2, ArrowLeft
 } from 'lucide-react'
 import { PageShareBar } from '@/components/share-links'
+import { compressImageFile, readUploadResponse, uploadErrorMessage } from '@/lib/image-client'
 
 interface FormCP {
   cpNama: string; cpWhatsapp: string; cpEmail?: string
@@ -52,14 +53,16 @@ export default function PasangIklanClient() {
 
   const handleImageUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) { alert('File harus gambar'); return }
-    if (file.size > 3 * 1024 * 1024) { alert('Max 3MB'); return }
+    if (file.size > 15 * 1024 * 1024) { alert('Gambar terlalu besar (max 15MB). Foto HP biasanya 3-8MB — otomatis dikecilkan dulu.'); return }
     setImgUploading(true)
     try {
+      // Kompres di browser: foto HP 8-12MB menjadi ±200-400KB → upload cepat & aman.
+      const small = await compressImageFile(file)
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', small)
       const res = await fetch('/api/ruangiklan/upload', { method: 'POST', body: formData })
-      const data = await res.json()
-      if (!res.ok || !data.url) throw new Error(data.error || 'Upload gagal')
+      const data = await readUploadResponse(res)
+      if (!res.ok || !data?.url) throw new Error(uploadErrorMessage(res, data))
       setValue('gambarUrl', data.url)
       setUploadedUrl(data.url)
     } catch (e: any) {
@@ -403,7 +406,7 @@ export default function PasangIklanClient() {
                           />
                         </div>
                       </div>
-                      <p className="text-[10px] text-gray-500 mt-1">Max 3MB · JPG/PNG/WebP</p>
+                      <p className="text-[10px] text-gray-500 mt-1">Max 15MB · JPG/PNG/WebP · foto otomatis dioptimalkan di browser</p>
                     </div>
                   </div>
                   <div className="mt-3">

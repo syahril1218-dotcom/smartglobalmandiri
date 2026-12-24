@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { Upload, Trash2, Loader2, ImageIcon, Plus } from 'lucide-react'
+import { compressImageFile, readUploadResponse, uploadErrorMessage } from '@/lib/image-client'
 
 interface Props {
   value: string[]
@@ -25,15 +26,20 @@ export function MultiImageGallery({ value, onChange, max = 6 }: Props) {
     setUploading(true)
     try {
       const newUrls: string[] = []
+      const failed: string[] = []
       for (const file of toUpload) {
         if (!file.type.startsWith('image/')) continue
-        if (file.size > 5 * 1024 * 1024) { alert(`${file.name} terlalu besar (max 5MB)`); continue }
+        if (file.size > 15 * 1024 * 1024) { alert(`${file.name} terlalu besar (max 15MB)`); continue }
+        // Kompres di browser dulu (foto HP besar melewati batas body server bila dikirim mentah).
+        const small = await compressImageFile(file)
         const formData = new FormData()
-        formData.append('file', file)
+        formData.append('file', small)
         const res = await fetch('/api/ruangiklan/upload', { method: 'POST', body: formData })
-        const data = await res.json()
-        if (res.ok && data.url) newUrls.push(data.url)
+        const data = await readUploadResponse(res)
+        if (res.ok && data?.url) newUrls.push(data.url)
+        else failed.push(`${file.name}: ${uploadErrorMessage(res, data)}`)
       }
+      if (failed.length > 0) alert('Sebagian gambar gagal:\n' + failed.join('\n'))
       if (newUrls.length > 0) onChange([...urls, ...newUrls])
     } catch (e: any) {
       alert('Upload error: ' + e.message)

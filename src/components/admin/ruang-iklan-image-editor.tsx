@@ -1,9 +1,9 @@
 'use client'
 import { useState, useRef } from 'react'
-import { 
-  Upload, Sparkles, RotateCw, RotateCcw, Check, X, Loader2,
+import { Upload, Sparkles, RotateCw, RotateCcw, Check, X, Loader2,
   ImageIcon, Wand2, Crop, ZoomIn, AlertCircle
 } from 'lucide-react'
+import { compressImageFile, readUploadResponse, uploadErrorMessage } from '@/lib/image-client'
 
 interface Props {
   initialUrl?: string | null
@@ -38,12 +38,14 @@ export function ImageEditor({ initialUrl, initialRotation = 0, initialAspect = '
     setError(''); setUploading(true)
     try {
       if (!file.type.startsWith('image/')) { setError('File harus gambar'); return }
-      if (file.size > 8 * 1024 * 1024) { setError('Max 8MB'); return }
+      if (file.size > 15 * 1024 * 1024) { setError('Gambar terlalu besar (max 15MB). Foto HP biasanya 3-8MB — otomatis dikecilkan dulu.'); return }
+      // Kompres di browser: foto HP 8-12MB menjadi ±200-400KB → aman dari batas body server.
+      const small = await compressImageFile(file)
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', small)
       const res = await fetch('/api/ruangiklan/upload', { method: 'POST', body: formData })
-      const data = await res.json()
-      if (!res.ok || !data.url) throw new Error(data.error || 'Upload gagal')
+      const data = await readUploadResponse(res)
+      if (!res.ok || !data?.url) throw new Error(uploadErrorMessage(res, data))
       setUrl(data.url)
       setAiEnhanced(false)
     } catch (e: any) {
