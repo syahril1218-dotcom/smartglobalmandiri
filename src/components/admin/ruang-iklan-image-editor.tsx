@@ -4,6 +4,7 @@ import { Upload, Sparkles, RotateCw, RotateCcw, Check, X, Loader2,
   ImageIcon, Wand2, Crop, ZoomIn, AlertCircle
 } from 'lucide-react'
 import { compressImageFile, readUploadResponse, uploadErrorMessage } from '@/lib/image-client'
+import { parseResponseSafe } from '@/lib/json-safe'
 
 interface Props {
   initialUrl?: string | null
@@ -70,7 +71,8 @@ export function ImageEditor({ initialUrl, initialRotation = 0, initialAspect = '
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageUrl: url.startsWith('data:') ? undefined : url, imageBase64: url.startsWith('data:') ? url.split(',')[1] : undefined }),
       })
-      const data = await res.json()
+      const data = await parseResponseSafe(res)
+      if (!data) throw new Error('Server tidak membalas JSON (HTTP ' + res.status + ')')
       if (!res.ok) throw new Error(data.error || 'AI enhance gagal')
       if (data.fallback) {
         setError('AI SDK tidak tersedia, gambar tetap dipakai apa adanya')

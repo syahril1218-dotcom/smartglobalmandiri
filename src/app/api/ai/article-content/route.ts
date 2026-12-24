@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import ZAI from 'z-ai-web-dev-sdk'
+import { extractJsonObject } from '@/lib/json-safe'
 import * as fs from 'fs'
 import * as path from 'path'
 
@@ -120,10 +121,10 @@ Tulis artikel yang MENARIK, INFORMATIF, dan SEO-FRIENDRY. Buat pembaca penasaran
       }
     }
 
-    if (!completion) {
-      // Fallback: generate basic article
+    const buildFallback = () => {
+      // Fallback: artikel template tanpa AI — juga dipakai bila output AI tidak bisa di-parse sebagai JSON
       const fallbackLocations = seoLocations.slice(0, 3)
-      return NextResponse.json({
+      return {
         ok: true,
         title: `${topic} - Panduan Lengkap & Tips Terbaik | SGM`,
         excerpt: `${topic} - Pelajari seluk-beluk, tips, dan rekomendasi terbaik dari PT. Smart Global Mandiri. Baca selengkapnya!`,
@@ -160,19 +161,21 @@ PT. Smart Global Mandiri - Solusi Lengkap Kebutuhan Anda di ${fallbackLocations[
         seoDescription: `${topic} - Pelajari tips, rekomendasi, dan cara pemesanan di SGM. Hubungi WhatsApp ${WHATSAPP_NUMBER} untuk konsultasi gratis. Kirim se-Indonesia!`,
         _fallback: true,
         _error: lastError?.message,
-      })
+      }
     }
+    if (!completion) return NextResponse.json(buildFallback())
 
-    const rawContent = completion.choices[0]?.message?.content || '{}'
+    const rawContent = completion.choices[0]?.message?.content || ''
 
-    let parsed: any
-    try {
-      parsed = JSON.parse(rawContent)
-    } catch (e) {
-      console.error('AI article parse error:', e, rawContent)
-      return NextResponse.json({
-        error: 'AI return format tidak valid. Coba lagi sebentar.',
-      }, { status: 500 })
+    // Model kadang menjawab di luar JSON (mis. daftar bertanda "-") → ekstrak {...};
+    // bila tetap gagal, pakai artikel template supaya tombol AI tidak pernah gagal keras.
+    let parsed: Record<string, any> | null = null
+    try { parsed = JSON.parse(rawContent) } catch { parsed = extractJsonObject(rawContent) }
+    if (!parsed || typeof parsed !== 'object') {
+      console.error('AI article parse error (raw):', rawContent.slice(0, 200))
+      const fb = buildFallback()
+      fb._error = 'Output AI bukan JSON valid — dipakai artikel template'
+      return NextResponse.json(fb)
     }
 
     const result = {

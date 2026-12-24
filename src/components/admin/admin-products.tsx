@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Search, Pencil, Trash2, X, Loader2, Star, Image as ImageIcon, Sparkles, Wand2, Check, Upload, CheckSquare, Settings, Crown, Download, BarChart3, Copy, Tag, AlertCircle, Eye, Clock, Megaphone, KeyRound, Edit2, ExternalLink, Package } from 'lucide-react'
+import { parseResponseSafe, friendlyResponseError } from '@/lib/json-safe'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -1106,7 +1107,8 @@ export function ProductForm({ product, categories, onClose, onSave }: {
           similarProducts: similar,
         }),
       })
-      const data = await res.json()
+      const data = await parseResponseSafe(res)
+      if (!data) throw new Error('Server tidak membalas JSON (HTTP ' + res.status + ')')
       if (!res.ok) throw new Error(data.error || 'AI gagal')
       const content = data.content || data.fallback || ''
       if (!content) throw new Error('Hasil AI kosong')
@@ -1139,9 +1141,13 @@ export function ProductForm({ product, categories, onClose, onSave }: {
           brand: form.brand,
         }),
       })
-      const data = await res.json()
+      const data = await parseResponseSafe(res)
+      if (!data) {
+        alert('❌ ' + friendlyResponseError(res, null, 'Server tidak membalas JSON — coba lagi sebentar'))
+        return
+      }
       if (!res.ok) {
-        alert('❌ ' + (data.error || 'Gagal generate konten'))
+        alert('❌ ' + friendlyResponseError(res, data, 'Gagal generate konten'))
         return
       }
       // Apply generated content to form
@@ -1192,9 +1198,13 @@ export function ProductForm({ product, categories, onClose, onSave }: {
           style: aiMockupStyle,
         }),
       })
-      const data = await res.json()
+      const data = await parseResponseSafe(res)
+      if (!data) {
+        alert('❌ ' + friendlyResponseError(res, null, 'Server tidak membalas JSON — coba lagi sebentar'))
+        return
+      }
       if (!res.ok) {
-        alert('❌ ' + (data.error || 'Gagal generate mockup'))
+        alert('❌ ' + friendlyResponseError(res, data, 'Gagal generate mockup'))
         return
       }
       setAiMockups(data.mockups || [])

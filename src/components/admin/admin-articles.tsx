@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Search, Pencil, Trash2, Loader2, Eye, Newspaper, Upload, Image as ImageIcon } from 'lucide-react'
+import { parseResponseSafe, friendlyResponseError } from '@/lib/json-safe'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -205,9 +206,13 @@ function ArticleForm({ article, onClose, onSaved }: { article: any | null; onClo
           keywords: form.tags,
         }),
       })
-      const data = await res.json()
+      const data = await parseResponseSafe(res)
+      if (!data) {
+        alert('❌ ' + friendlyResponseError(res, null, 'Server tidak membalas JSON — coba lagi sebentar'))
+        return
+      }
       if (!res.ok) {
-        alert('❌ ' + (data.error || 'Gagal generate artikel'))
+        alert('❌ ' + friendlyResponseError(res, data, 'Gagal generate artikel'))
         return
       }
       setForm(prev => ({

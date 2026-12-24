@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import ZAI from 'z-ai-web-dev-sdk'
+import { extractJsonObject } from '@/lib/json-safe'
 import * as fs from 'fs'
 import * as path from 'path'
 
@@ -206,8 +207,9 @@ Tulis dalam Bahasa Indonesia yang MENJUAL. Closing WAJIB sertakan nomor WhatsApp
       }
     }
 
-    if (!completion) {
-      // Fallback: generate basic content without AI
+    const buildFallback = () => {
+      // Fallback: konten template tanpa AI — dipakai saat AI timeout/tidak tersedia ATAU output-nya
+      // tidak bisa di-parse sebagai JSON (mis. model menjawab daftar bertanda "-")
       const inferredTipe = inferTipe(name, category, tipe)
       const inferredBrand = inferBrand(name, brand)
       // Generate keywords dengan lokasi natural
@@ -220,7 +222,7 @@ Tulis dalam Bahasa Indonesia yang MENJUAL. Closing WAJIB sertakan nomor WhatsApp
         `${name} terbaik`, `${name} original`,
       ].join(', ')
 
-      return NextResponse.json({
+      return {
         ok: true,
         name: name,
         shortDesc: `${name} - kualitas premium, harga terbaik. Pesan sekarang juga!`,
@@ -260,19 +262,21 @@ KENAPA BELANJA DI SGM?
         closingHook: `💬 Chat WhatsApp ${WHATSAPP_NUMBER} sekarang — stok terbatas, jangan sampai kehabisan!`,
         _fallback: true,
         _error: lastError?.message,
-      })
+      }
     }
+    if (!completion) return NextResponse.json(buildFallback())
 
-    const rawContent = completion.choices[0]?.message?.content || '{}'
+    const rawContent = completion.choices[0]?.message?.content || ''
 
-    let parsed: any
-    try {
-      parsed = JSON.parse(rawContent)
-    } catch (e) {
-      console.error('AI content parse error:', e, rawContent)
-      return NextResponse.json({
-        error: 'AI return format tidak valid. Coba lagi sebentar.',
-      }, { status: 500 })
+    // Model kadang menjawab di luar JSON (mis. daftar bertanda "-") → coba ekstrak {...};
+    // bila tetap gagal, pakai konten template supaya tombol AI tidak pernah gagal keras.
+    let parsed: Record<string, any> | null = null
+    try { parsed = JSON.parse(rawContent) } catch { parsed = extractJsonObject(rawContent) }
+    if (!parsed || typeof parsed !== 'object') {
+      console.error('AI content parse error (raw):', rawContent.slice(0, 200))
+      const fb = buildFallback()
+      fb._error = 'Output AI bukan JSON valid — dipakai konten template'
+      return NextResponse.json(fb)
     }
 
     const result = {

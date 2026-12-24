@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
+import { parseResponseSafe, friendlyResponseError } from '@/lib/json-safe'
 import {
   Plus, Search, Edit2, Trash2, Eye, Crown, Star, Check, X,
   ExternalLink, MessageCircle, Share2, Save, ChevronDown, ChevronUp,
@@ -1031,7 +1032,8 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
           similarProducts: similar,
         }),
       })
-      const data = await res.json()
+      const data = await parseResponseSafe(res)
+      if (!data) throw new Error('Server tidak membalas JSON (HTTP ' + res.status + ')')
       if (!res.ok) throw new Error(data.error || 'AI gagal')
       const content = data.content || data.fallback || ''
       if (content) {
@@ -1085,8 +1087,8 @@ export function EditFormModal({ item, kind, sgmProduct, prefillFromSgm, categori
             similarProducts: similarProductsCache[field] || [],
           }),
         })
-        const data = await res.json()
-        const content = data.content || data.fallback || ''
+        const data = await parseResponseSafe(res)
+        const content = (data && (data.content || data.fallback)) || ''
         if (content) { set(field, content); setAiVariation(prev => ({ ...prev, [field]: (prev[field] || 0) + 1 })); okCount++ }
         else failCount++
       } catch { failCount++ }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { ensureZaiConfig } from '@/lib/zai-config'
 import ZAI from 'z-ai-web-dev-sdk'
+import { extractJsonObject } from '@/lib/json-safe'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -73,13 +74,11 @@ WAJIB:
     // Clean up — remove markdown code fences if present
     content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
 
-    // Extract JSON object
-    const jsonMatch = content.match(/\{[\s\S]*\}/)
-    if (!jsonMatch) {
-      return NextResponse.json({ error: 'AI return format tidak valid', raw: content }, { status: 500 })
+    // Extract JSON object — tahan model yang menjawab dengan prose/daftar bertanda "-"
+    const generated = extractJsonObject(content)
+    if (!generated) {
+      return NextResponse.json({ error: 'AI return format tidak valid (bukan JSON). Coba lagi sebentar.', rawPreview: content.slice(0, 200) }, { status: 500 })
     }
-
-    const generated = JSON.parse(jsonMatch[0])
 
     return NextResponse.json({
       ok: true,
