@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { bumpCounter, bumpViewCountSafe } from '@/lib/view-count'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 10
@@ -12,11 +13,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     if (!item || item.status !== 'approved') {
       return NextResponse.json({ error: 'Tidak ditemukan' }, { status: 404 })
     }
-    // Increment view count (fire-and-forget)
-    db.iklanProduk.update({
-      where: { id: item.id },
-      data: { viewCount: { increment: 1 } },
-    }).catch(() => {})
+    // Increment view count (fire-and-forget) — tanpa mengubah updatedAt (lastmod sitemap)
+    bumpViewCountSafe('IklanProduk', item.id)
     return NextResponse.json({ item })
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 })
@@ -37,10 +35,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       : action === 'share' ? 'shareCount'
       : 'viewCount'
 
-    await db.iklanProduk.update({
-      where: { id: item.id },
-      data: { [field]: { increment: 1 } },
-    })
+    // Counter interaksi (bukan perubahan isi) — jangan ikut menggeser updatedAt/lastmod sitemap
+    await bumpCounter('IklanProduk', field, item.id)
     return NextResponse.json({ ok: true })
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 })

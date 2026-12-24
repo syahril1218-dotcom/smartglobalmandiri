@@ -62,11 +62,11 @@ export function RankTrackerModal({ item, onClose }: Props) {
         const ok = d.indexNow.filter((r: any) => r.ok).length
         const total = d.indexNow.length
         const detail = d.indexNow.map((r: any) => `${r.engine}: ${r.ok ? '✅' : '❌'} ${r.message}`).join('\n')
-        alert(`📡 Submit ke IndexNow: ${ok}/${total} engine OK\n\n${detail}\n\nBing/Yandex/Naver crawl 8-24 jam.\nGoogle via sitemap (OTOMATIS, 1-7 hari) — TIDAK perlu inspeksi manual GSC (kuota terbatas).`)
+        alert(`📡 Submit ke IndexNow: ${ok}/${total} engine OK\n\n${detail}\n\nIndexNow dipakai Bing/Yandex/Naver — crawl biasanya 8-24 jam.\nGoogle TIDAK memakai IndexNow: halaman ditemukan lewat sitemap/crawl (waktu tidak pasti). Untuk mempercepat: Search Console → URL Inspection → "Minta pengindeksan".\n\nStatus "Terindeks" tidak berubah karena submit ini.`)
       } else if (action === 'check-index') {
-        if (d.indexed === true) alert('✅ Sudah terindex Google!')
-        else if (d.indexed === false) alert('❌ Belum terindex Google. Tunggu 1-7 hari (via sitemap) atau klik "Submit ke IndexNow" untuk percepat Bing.')
-        else alert('⚠️ Tidak bisa cek otomatis (Google block/captcha). Coba lagi nanti, atau cek manual via "Cek Index Google" (site: search — tanpa kuota GSC).')
+        if (d.indexed === true) alert('✅ Terdeteksi terindeks (cek site: di aplikasi — indikatif). Verifikasi resmi: Search Console → URL Inspection.')
+        else if (d.indexed === false) alert('❌ Belum terdeteksi terindeks (cek site: — tidak selalu akurat). Percepat: Search Console → URL Inspection → "Minta pengindeksan"; Bing via IndexNow.')
+        else alert('⚠️ Tidak bisa cek otomatis (Google block/captcha). Coba lagi nanti, atau cek manual via "Cek Index Google" (site: search) / Search Console.')
       }
       await loadRankInfo()
     } catch (e) {
@@ -166,13 +166,15 @@ export function RankTrackerModal({ item, onClose }: Props) {
                     <Globe className="h-3.5 w-3.5 text-green-600 flex-shrink-0" />
                     <div><div className="font-bold text-gray-900">Cari di Google</div><div className="text-[9px] text-gray-500">Cek ranking keyword</div></div>
                   </a>
-                  <a href={data?.gscLinks?.pingSitemap} target="_blank" className="bg-white border border-purple-200 rounded-lg p-2 text-xs hover:border-purple-400 flex items-center gap-1.5">
+                  {/* Tombol "Ping Sitemap" lama → URL google.com/ping sudah dipensiunkan Google (2023).
+                      Ganti: buka Search Console (laporan Sitemaps ada di sana). */}
+                  <a href={data?.gscLinks?.searchConsole} target="_blank" className="bg-white border border-purple-200 rounded-lg p-2 text-xs hover:border-purple-400 flex items-center gap-1.5">
                     <BarChart3 className="h-3.5 w-3.5 text-orange-600 flex-shrink-0" />
-                    <div><div className="font-bold text-gray-900">Ping Sitemap</div><div className="text-[9px] text-gray-500">Submit ke Google</div></div>
+                    <div><div className="font-bold text-gray-900">Search Console</div><div className="text-[9px] text-gray-500">Sitemap &amp; indeks resmi</div></div>
                   </a>
                 </div>
                 <a href={data?.gscLinks?.bingSubmit} target="_blank" className="text-[10px] text-purple-600 hover:underline mt-2 inline-flex items-center gap-0.5">
-                  <ExternalLink className="h-3 w-3" /> Submit ke Bing juga →
+                  <ExternalLink className="h-3 w-3" /> Bing Webmaster Tools →
                 </a>
               </div>
 
@@ -182,20 +184,22 @@ export function RankTrackerModal({ item, onClose }: Props) {
                   <BarChart3 className="h-3.5 w-3.5" /> Status Rank Tracking
                 </div>
 
-                {/* Index status */}
+                {/* Index status — indikatif: hasil cek "site:" di aplikasi (bisa terblokir/captcha) atau tanda manual
+                    admin. BUKAN data resmi Google — bukti resmi = Search Console → URL Inspection. */}
                 <div className="flex items-center justify-between py-2 border-b border-gray-100">
                   <div className="text-xs">
-                    <div className="font-bold text-gray-900">Google Indexed</div>
+                    <div className="font-bold text-gray-900">Status Terindeks (indikatif)</div>
                     <div className="text-[10px] text-gray-500">
-                      {data?.googleIndexed ? '✅ Sudah terindex Google' : '❌ Belum terindex'}
+                      {data?.googleIndexed ? '✅ Terdeteksi terindeks (cek site: / tanda manual)' : '❌ Belum terdeteksi terindeks'}
                     </div>
                   </div>
                   <button
                     onClick={() => handleAction('mark-indexed', !data?.googleIndexed)}
                     disabled={saving}
+                    title="Tanda manual admin — catatan internal, bukan perintah ke Google."
                     className={`text-[10px] font-bold px-2 py-1 rounded ${data?.googleIndexed ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600 hover:bg-green-50'}`}
                   >
-                    {data?.googleIndexed ? '✓ Indexed' : 'Mark Indexed'}
+                    {data?.googleIndexed ? '✓ Tandai belum' : 'Tandai terindeks'}
                   </button>
                 </div>
 
@@ -274,14 +278,15 @@ export function RankTrackerModal({ item, onClose }: Props) {
 
               {/* === INFO: cara indexing tanpa kuota GSC === */}
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-[10px] text-amber-900">
-                <div className="font-bold mb-1">💡 Cara Index Google — TANPA inspeksi manual GSC (kuota terbatas):</div>
+                <div className="font-bold mb-1">💡 Cara mempercepat indeks Google:</div>
                 <ol className="list-decimal ml-4 space-y-0.5">
-                  <li><b>Submit ke IndexNow</b> (tombol di atas) → ping Bing/Yandex/Naver real-time. Bing index 8-24 jam.</li>
-                  <li><b>Google via sitemap (OTOMATIS)</b> — sitemap-iklan.xml sudah include semua iklan approved + lastmod. Google crawl 1-7 hari. <b>Tidak perlu "Request Indexing" manual di GSC</b> (itu yang kuota terbatas).</li>
-                  <li><b>Cek Index</b> (tombol di atas) → auto-detect via site: search. Atau klik "Cek Index Google" (buka tab baru, tanpa kuota GSC).</li>
-                  <li>Sudah muncul? → klik "Mark Indexed" + set posisi rank.</li>
+                  <li><b>Submit ke IndexNow</b> (tombol di atas) → ping Bing/Yandex/Naver real-time. Bing biasanya crawl 8-24 jam. <u>Google tidak memakai IndexNow.</u></li>
+                  <li><b>Google</b> menemukan halaman lewat sitemap (sitemap-iklan.xml) + tautan dari halaman lain. Waktunya tidak pasti (hari sampai minggu), tergantung crawl &amp; kualitas halaman.</li>
+                  <li><b>Percepat manual:</b> Search Console → URL Inspection → "Minta pengindeksan" (kuota harian terbatas, pakai untuk iklan penting).</li>
+                  <li><b>Cek Index</b> (tombol di atas) → auto-detect via site: search (indikatif, bisa terblokir). Buktinya resmi hanya di Search Console.</li>
+                  <li>Sudah terverifikasi? → "Tandai terindeks" + set posisi rank (catatan internal).</li>
                 </ol>
-                <p className="mt-1 text-amber-700">⚠️ Indexing Google butuh waktu 1-7 hari (normal, bukan bug). Submit sitemap ke GSC <b>sekali saja</b> (Settings → Sitemaps — tidak ada kuota per-URL).</p>
+                <p className="mt-1 text-amber-700">⚠️ Submit URL ≠ langsung terindeks. Submit sitemap di Search Console <b>sekali saja</b> (Sitemaps), lalu pantau "Pengindeksan Halaman".</p>
               </div>
             </>
           )}

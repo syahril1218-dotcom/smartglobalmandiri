@@ -220,7 +220,7 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
   // Auto-Detect Semua Produk — auto-fill SEO+AI 8 field → cek index Google → buka GSC.
   // Site-scoped (CariRuang/OtoHub/site dinamis). Setelah selesai → trigger GSC inspection.
   const handleAutoDetectAll = async () => {
-    if (!confirm(`Auto-Detect Semua Produk ${site.name}?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".`)) return
+    if (!confirm(`Auto-Detect Semua Produk ${site.name}?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google (hasil cek "site:" — indikatif, bukan data resmi Google).\n🚀 LANGKAH 3: Buka GSC untuk verifikasi resmi.`)) return
     setAutoDetecting('all'); setBatchResult(null)
     try {
       // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance dengan siteId) — isi field kosong + regenerate keywords + mark Terindeks.
@@ -251,9 +251,9 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
   }
 
   // Submit semua ke IndexNow — auto-fill SEO+AI 8 field → ping IndexNow → buka GSC.
-  // Site-scoped. Setelah selesai → trigger GSC inspection (mark "✓ Terindeks" + "✓ Aktif").
+  // Site-scoped. Status "Terindeks" TIDAK diubah oleh submit (IndexNow bukan Google) — hanya cek nyata.
   const handleSubmitIndexNow = async () => {
-    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 5000 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.`)) return
+    if (!confirm(`Submit SEMUA produk ${site.name} ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked kosong diisi + regenerate 5000 keyword.\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam.\nℹ️ IndexNow TIDAK dipakai Google — status "Terindeks" tidak diubah tombol ini; gunakan "Auto-Detect" (cek) atau Search Console untuk bukti resmi.\n🚀 GSC terbuka untuk inspeksi manual.`)) return
     setBulkLoading('submit-all')
     try {
       // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance dengan siteId) — isi field + regenerate keywords + ping IndexNow + mark Terindeks.
@@ -273,7 +273,7 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
       })
       const d = await res.json()
       if (!res.ok) { toast.error('❌ IndexNow: ' + (d.error || 'Gagal')); return }
-      toast.success(`✅ IndexNow: ${d.submitted} produk ${site.name} pinged (${d.okCount}/${d.totalEngines} engine OK). Bing 8-24 jam, Google via sitemap 1-7 hari.`)
+      toast.success(`✅ IndexNow: ${d.submitted} produk ${site.name} pinged (${d.okCount}/${d.totalEngines} engine OK). Bing/Yandex biasanya crawl 8-24 jam. Google tidak memakai IndexNow (temukan lewat sitemap/crawl).`)
       fetchProducts(selected)
       // LANGKAH 3: Buka GSC + mark "✓ Aktif inspeksi".
       await bulkGscInspect(products.filter(p => p.isActive))
@@ -364,7 +364,7 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
       const nextVal = d.gscSubmittedAt || null
       setProducts(prev => prev.map(x => x.id === p.id ? { ...x, gscSubmittedAt: nextVal } : x))
       if (settingsItem?.id === p.id) setSettingsItem({ ...p, gscSubmittedAt: nextVal })
-      toast.success(`${nextVal ? '✓ Aktif' : '✗ Belum'} inspeksi GSC — ${p.name}`)
+      toast.success(`${nextVal ? '✓ Ditandai sudah disubmit' : '✗ Belum disubmit'} — ${p.name} (catatan internal, bukan status resmi Google)`)
     } catch (e: any) { toast.error('❌ ' + e.message) } finally { setSettingsBusy(null) }
   }
 
@@ -384,7 +384,7 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
     const firstUrl = publicUrl(productList[0])
     try { await navigator.clipboard.writeText(firstUrl) } catch {}
     window.open(gscUrl(), '_blank', 'noopener,noreferrer')
-    toast.success(`🔍 GSC dibuka — ${productList.length} produk ${site.name} ditandai "Aktif inspeksi". URL produk pertama tersalin: ${firstUrl}`)
+    toast.success(`🔍 GSC dibuka — ${productList.length} produk ${site.name} ditandai "sudah disubmit" (catatan internal; bukan bukti terindeks Google). URL produk pertama tersalin: ${firstUrl}`)
   }
 
   // Auto-fill Nama Toko/Brand — default ke nama marketplace kalau cpToko kosong.
@@ -404,9 +404,9 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
       })
       const d = await res.json()
       if (!res.ok) { toast.error('❌ ' + (d.error || 'Gagal')); return }
-      const status = d.indexed === true ? `✅ Terindeks Google${d.rank ? ` (rank ~#${d.rank})` : ''}` :
-                     d.indexed === false ? '⚠️ Belum terindeks (cek lagi dalam 1-7 hari via sitemap)' :
-                     '⚠️ Tidak bisa ditentukan (Google block) — cek manual via GSC'
+      const status = d.indexed === true ? `✅ Terdeteksi terindeks (cek site: — indikatif)${d.rank ? ` (rank ~#${d.rank})` : ''}` :
+                     d.indexed === false ? '⚠️ Belum terdeteksi terindeks (indikatif) — verifikasi di Search Console' :
+                     '⚠️ Tidak bisa ditentukan (Google block) — cek manual via Search Console'
       toast.success(`${p.name}\n${status}`)
       setProducts(prev => prev.map(x => x.id === p.id ? { ...x, googleIndexed: d.indexed } : x))
     } catch (e: any) { toast.error('❌ ' + e.message) } finally { setAutoDetecting(null) }
@@ -688,19 +688,21 @@ export function AdminMultiSite({ initialSite = 'cariruang' }: { initialSite?: st
                       ) : (
                         <span className="text-[9px] bg-gray-100 text-gray-500 font-bold px-1.5 py-0.5 rounded">Draft</span>
                       )}
-                      {p.googleIndexed === true && <span className="text-[9px] text-green-600 font-semibold">✓ Terindeks</span>}
-                      {p.googleIndexed === false && <span className="text-[9px] text-red-500 font-semibold">✗ Belum</span>}
+                      {/* Status indeks Google: hasil cek "site:" (indikatif) / cek harian / tanda manual admin.
+                          BUKAN data resmi Google — bukti resmi hanya di Search Console (URL Inspection). */}
+                      {p.googleIndexed === true && <span className="text-[9px] text-green-600 font-semibold" title="Terindeks menurut cek site: di aplikasi (indikatif) / tanda manual — bukan data resmi Google. Verifikasi di Search Console.">✓ Terindeks*</span>}
+                      {p.googleIndexed === false && <span className="text-[9px] text-red-500 font-semibold" title="Belum terdeteksi di cek site: (indikatif) — verifikasi di Search Console.">✗ Belum*</span>}
                     </div>
 
-                    {/* GSC inspection status — toggle ✓ Aktif / ✗ Belum */}
+                    {/* Tanda "sudah disubmit" (catatan internal) — toggle ✓ / ✗ */}
                     <button
                       onClick={() => toggleGscInspection(p)}
                       disabled={settingsBusy === `${p.id}-gsc`}
                       className={`mt-1 w-full text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center justify-center gap-0.5 disabled:opacity-50 ${p.gscSubmittedAt ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
-                      title={p.gscSubmittedAt ? `Aktif inspeksi GSC — terakhir: ${new Date(p.gscSubmittedAt).toLocaleString('id-ID')}. Klik untuk nonaktifkan.` : 'Belum di-inspeksi GSC. Klik untuk aktifkan.'}
+                      title={p.gscSubmittedAt ? `Sudah disubmit ke mesin pencari (manual/otomatis) — terakhir: ${new Date(p.gscSubmittedAt).toLocaleString('id-ID')}. Bukan bukti terindeks Google. Klik untuk hapus tanda.` : 'Belum ditandai disubmit. Klik untuk tandai (catatan internal, bukan submit nyata).'}
                     >
                       {settingsBusy === `${p.id}-gsc` ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Search className="h-2.5 w-2.5" />}
-                      {p.gscSubmittedAt ? '✓ Aktif inspeksi GSC' : '✗ Belum inspeksi GSC'}
+                      {p.gscSubmittedAt ? '✓ Sudah disubmit' : '✗ Belum disubmit'}
                     </button>
                   </div>
                 </div>

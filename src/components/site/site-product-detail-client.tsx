@@ -4,7 +4,7 @@
  * Detail produk sub-site — client component.
  * Gallery + info (harga/range/call, rating, lokasi, spek) + WA CTA per-site + share bar
  * (WhatsApp / Telegram / Facebook / X / Copy Link).
- * PURE client — import hanya dari sub-sites.ts + wa-message.ts (pure, no db).
+ * PURE client — import hanya dari sub-sites.ts + wa-message.ts + seo-text.ts (pure, no db).
  */
 import { useState } from 'react'
 import Link from 'next/link'
@@ -13,6 +13,7 @@ import type { SubSiteTheme } from '@/lib/sub-sites'
 import { waMeLink, subSiteItemUrl, PUBLIC_BASE_URL } from '@/lib/sub-sites'
 import { waSiteText, ADMIN_WA } from '@/lib/wa-message'
 import { formatIDR } from '@/lib/format'
+import { displayH1 } from '@/lib/seo-text'
 
 export interface SiteProductDetailClient {
   id: string
@@ -94,7 +95,7 @@ export function SiteProductDetailClient({
   const url = subSiteItemUrl(site.slug, p.slug)
   const waText = waSiteText(site.slug, p.name, p.slug)
   const waTarget = p.cpWhatsapp || ADMIN_WA
-  const h1 = p.seoH1 || p.name
+  const h1 = displayH1(p.seoH1, p.name)
 
   const shareLinks = {
     telegram: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(waText)}`,

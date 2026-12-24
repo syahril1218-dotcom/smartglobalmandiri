@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { waIklanText } from '@/lib/wa-message'
 import { shareIklanText } from '@/lib/share-text'
+import { MAX_VISIBLE_KEYWORDS } from '@/lib/seo-text'
 import { KndButton } from '@/components/shared/knd-button'
 
 interface Item {
@@ -389,7 +390,8 @@ export default function IklanDetailClient({ item }: { item: Item }) {
           <div className="border-t p-4 sm:p-6 bg-gray-50">
             <h2 className="font-bold text-base text-gray-900 mb-3">Keywords Terkait</h2>
             <div className="flex flex-wrap gap-1.5">
-              {item.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).map((kw, i) => (
+              {/* Maks 24 keyword: daftar 5000 keyword = keyword stuffing menurut Google */}
+              {item.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).slice(0, MAX_VISIBLE_KEYWORDS).map((kw, i) => (
                 <span key={i} className="text-[11px] text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">{kw}</span>
               ))}
             </div>

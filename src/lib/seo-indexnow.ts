@@ -43,10 +43,12 @@ export async function submitToIndexNow(
   const results: IndexNowResult[] = []
   for (const ep of endpoints) {
     try {
+      // Timeout per endpoint: job cron punya maxDuration 30 dtk (3 endpoint berurutan).
       const res = await fetch(ep.url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
+        signal: AbortSignal.timeout(8000),
       })
       // 200 = OK, 202 = Accepted (queued). 403 = key file not verified. 422 = invalid URLs.
       const ok = res.status === 200 || res.status === 202

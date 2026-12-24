@@ -8,6 +8,8 @@ import {
   siteProductJsonLd,
 } from '@/lib/site-page'
 import { getSubSite } from '@/lib/sub-sites'
+import { bumpViewCountSafe } from '@/lib/view-count'
+import { displayH1 } from '@/lib/seo-text'
 import { SiteProductDetailClient } from '@/components/site/site-product-detail-client'
 
 export const dynamic = 'force-dynamic'
@@ -60,16 +62,15 @@ export default async function SiteProductPage({
   const p = await fetchSiteProduct(slug, itemSlug)
   if (!p) notFound()
 
-  try {
-    await db.product.update({
-      where: { id: p.id },
-      data: { viewCount: { increment: 1 } },
-    })
-  } catch (e) {
-    console.error('Site product view track error:', e)
-  }
+  // Tanpa mengubah updatedAt (lastmod sitemap hanya berubah saat isi berubah)
+  bumpViewCountSafe('Product', p.id)
 
   const jsonLd = siteProductJsonLd(site, p)
+
+  // Ke client: TANPA field keyword besar (seoKeywordsList bisa ±150 KB per produk — tidak dirender
+  // sub-site client, hanya membebani HTML/RSC payload) & H1 dibersihkan dari potongan kata.
+  const { seoKeywordsList, seoKeywords, keywords, ...lean } = p as any
+  const clientProduct = JSON.parse(JSON.stringify({ ...lean, seoH1: displayH1(p.seoH1, p.name) }))
 
   return (
     <>
@@ -77,7 +78,7 @@ export default async function SiteProductPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <SiteProductDetailClient site={site} product={JSON.parse(JSON.stringify(p))} />
+      <SiteProductDetailClient site={site} product={clientProduct} />
     </>
   )
 }

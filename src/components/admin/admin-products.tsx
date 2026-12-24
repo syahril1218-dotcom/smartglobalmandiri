@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { formatIDR, discountPercent } from '@/lib/format'
+import { productPublicPath } from '@/lib/sub-sites'
 import { ImageSizeGuide } from '@/components/shared/image-size-guide'
 import { EditFormModal } from './admin-ruang-iklan'
 import { DistributeModal } from './distribute-modal'
@@ -240,10 +241,8 @@ export function AdminProducts() {
   const GSC_PROPERTY = 'https://smartglobalmandiri.com/'
   const gscUrl = () => `https://search.google.com/search-console?resource_id=${encodeURIComponent(GSC_PROPERTY)}`
   // URL canonical PER-SITE: SGM utama → /produk/{slug}; sub-site → /{siteId}/{slug}.
-  // (semua website: SGM, CariRuang, OtoHub, Ruang Iklan)
-  const publicUrl = (p: Product) => p.siteId
-    ? `https://smartglobalmandiri.com/${p.siteId}/${p.slug}`
-    : `https://smartglobalmandiri.com/produk/${p.slug}`
+  // (semua website: SGM, CariRuang, OtoHub, Ruang Iklan) — aturan sama dgn sitemap (lib/sub-sites).
+  const publicUrl = (p: Product) => `https://smartglobalmandiri.com${productPublicPath(p)}`
 
   const toggleFeatured = async (p: Product) => {
     setSettingsBusy(`${p.id}-featured`)
@@ -299,7 +298,7 @@ export function AdminProducts() {
       const nextVal = d.gscSubmittedAt || null
       setProducts(prev => prev.map(x => x.id === p.id ? { ...x, gscSubmittedAt: nextVal } : x))
       if (settingsItem?.id === p.id) setSettingsItem({ ...p, gscSubmittedAt: nextVal })
-      alert(`${nextVal ? '✓ Aktif' : '✗ Belum'} inspeksi GSC — ${p.name}`)
+      alert(`${nextVal ? '✓ Ditandai sudah disubmit' : '✗ Belum disubmit'} — ${p.name}\n(Catatan: tanda ini catatan internal, bukan status resmi Google — bukti resmi hanya di Search Console.)`)
     } catch (e: any) { alert('❌ ' + e.message) } finally { setSettingsBusy(null) }
   }
 
@@ -314,7 +313,7 @@ export function AdminProducts() {
     const firstUrl = publicUrl(productList[0])
     try { await navigator.clipboard.writeText(firstUrl) } catch {}
     window.open(gscUrl(), '_blank', 'noopener,noreferrer')
-    alert(`🔍 GSC dibuka — ${productList.length} produk SEMUA WEBSITE ditandai "Aktif inspeksi". URL produk pertama tersalin: ${firstUrl}`)
+    alert(`🔍 GSC dibuka — ${productList.length} produk SEMUA WEBSITE ditandai "sudah disubmit" (catatan internal; bukan bukti terindeks Google). URL produk pertama tersalin: ${firstUrl}`)
   }
 
   // Auto-fill Nama Toko/Brand — default ke "SGM" kalau cpToko kosong (Produk SGM utama).
@@ -329,7 +328,7 @@ export function AdminProducts() {
       const res = await fetch('/api/ruangiklan/rank-tracking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check', productId: p.id, productUrl: publicUrl(p), namaProduk: p.name }) })
       const d = await res.json()
       if (!res.ok) { alert('❌ ' + (d.error || 'Gagal')); return }
-      const status = d.indexed === true ? `✅ Terindeks Google${d.rank ? ` (rank ~#${d.rank})` : ''}` : d.indexed === false ? '⚠️ Belum terindeks' : '⚠️ Tidak bisa ditentukan'
+      const status = d.indexed === true ? `✅ Terdeteksi terindeks (cek site: — indikatif)${d.rank ? ` (rank ~#${d.rank})` : ''}` : d.indexed === false ? '⚠️ Belum terdeteksi terindeks (indikatif)' : '⚠️ Tidak bisa ditentukan'
       alert(`${p.name}\n${status}`)
       setProducts(prev => prev.map(x => x.id === p.id ? { ...x, googleIndexed: d.indexed } : x))
     } catch (e: any) { alert('❌ ' + e.message) } finally { setAutoDetecting(false) }
@@ -427,7 +426,7 @@ export function AdminProducts() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Auto-Detect Semua Produk — SEMUA WEBSITE (SGM + CariRuang + OtoHub + Ruang Iklan)?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong + regenerate 5000 keyword (produk semua website).\n🔍 LANGKAH 2: Cek index & rank Google per-URL canonical tiap website.\n📡 LANGKAH 2b: Resubmit produk belum terindeks ke IndexNow per-URL.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
+            if (!confirm('Auto-Detect Semua Produk — SEMUA WEBSITE (SGM + CariRuang + OtoHub + Ruang Iklan)?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong + regenerate 5000 keyword (produk semua website).\n🔍 LANGKAH 2: Cek index & rank Google per-URL canonical tiap website (hasil cek "site:" — indikatif, bukan data resmi Google).\n📡 LANGKAH 2b: Resubmit produk belum terindeks ke IndexNow per-URL (Bing/Yandex — bukan Google).\n🚀 LANGKAH 3: Buka GSC untuk verifikasi resmi.')) return
             setAutoDetecting(true); setBatchResult(null)
             try {
               // LANGKAH 1: Auto-fill SEO+AI (bulk-enhance) — isi field kosong + regenerate keywords.
@@ -470,14 +469,14 @@ export function AdminProducts() {
           }}
           disabled={autoDetecting}
           className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold px-4 py-2 rounded-lg text-sm hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50 h-9"
-          title="Auto-fill SEO+AI 8 field kosong → cek index Google → buka GSC + mark Terindeks. Sekali klik semua lengkap."
+          title="Auto-fill SEO+AI 8 field kosong → cek index Google → buka GSC. Sekali klik semua lengkap."
         >
           {autoDetecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           Auto-Detect Semua Produk
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Submit SEMUA produk SEMUA WEBSITE (SGM + CariRuang + OtoHub) ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: field kosong diisi + regenerate 5000 keyword (produk semua website).\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari. URL canonical per-website dipakai.\n✅ Semua produk ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC" otomatis.\n🚀 GSC terbuka untuk inspeksi.')) return
+            if (!confirm('Submit SEMUA produk SEMUA WEBSITE (SGM + CariRuang + OtoHub) ke IndexNow + AUTO-REVISE SEO+AI 8 field?\n\n🪄 Auto-fill: field kosong diisi + regenerate 5000 keyword (produk semua website).\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam. URL canonical per-website dipakai.\nℹ️ IndexNow TIDAK dipakai Google — Google menemukan halaman lewat sitemap/crawl. Status "Terindeks" tidak diubah oleh tombol ini; gunakan "Auto-Detect" (cek) atau Search Console untuk bukti resmi.\n🚀 GSC terbuka untuk inspeksi manual.')) return
             setBulkLoading('submit-all')
             try {
               const res = await fetch('/api/products/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
@@ -492,7 +491,7 @@ export function AdminProducts() {
           }}
           disabled={!!bulkLoading}
           className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold px-4 py-2 rounded-lg text-sm hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50 h-9"
-          title="Auto-fill SEO+AI 8 field kosong → ping IndexNow → mark Terindeks + Aktif GSC → buka GSC. Sekali klik semua lengkap."
+          title="Auto-fill SEO+AI 8 field kosong → ping IndexNow (Bing/Yandex, bukan Google) → buka GSC. Sekali klik semua lengkap."
         >
           {bulkLoading === 'submit-all' ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="text-base leading-none">📡</span>}
           Submit semua ke IndexNow
@@ -681,8 +680,10 @@ export function AdminProducts() {
                       ) : (
                         <span className="text-[9px] bg-gray-100 text-gray-500 font-bold px-1.5 py-0.5 rounded">Nonaktif</span>
                       )}
-                      {p.googleIndexed === true && <span className="text-[9px] text-green-600 font-semibold">✓ Terindeks</span>}
-                      {p.googleIndexed === false && <span className="text-[9px] text-red-500 font-semibold">✗ Belum</span>}
+                      {/* Status indeks Google: hasil cek "site:" (indikatif) / cek harian / tanda manual admin.
+                          BUKAN data resmi Google — bukti resmi hanya di Search Console (URL Inspection). */}
+                      {p.googleIndexed === true && <span className="text-[9px] text-green-600 font-semibold" title="Terindeks menurut cek site: di aplikasi (indikatif) / tanda manual — bukan data resmi Google. Verifikasi di Search Console.">✓ Terindeks*</span>}
+                      {p.googleIndexed === false && <span className="text-[9px] text-red-500 font-semibold" title="Belum terdeteksi di cek site: (indikatif) — verifikasi di Search Console.">✗ Belum*</span>}
                       {p.stock === 0 && <span className="text-[9px] bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded">Stok habis</span>}
                     </div>
 
@@ -691,10 +692,10 @@ export function AdminProducts() {
                       onClick={() => toggleGscInspection(p)}
                       disabled={settingsBusy === `${p.id}-gsc`}
                       className={`mt-1 w-full text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center justify-center gap-0.5 disabled:opacity-50 ${p.gscSubmittedAt ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
-                      title={p.gscSubmittedAt ? `Aktif inspeksi GSC — terakhir: ${new Date(p.gscSubmittedAt).toLocaleString('id-ID')}. Klik untuk nonaktifkan.` : 'Belum di-inspeksi GSC. Klik untuk aktifkan.'}
+                      title={p.gscSubmittedAt ? `Sudah disubmit ke mesin pencari (manual/otomatis) — terakhir: ${new Date(p.gscSubmittedAt).toLocaleString('id-ID')}. Bukan bukti terindeks Google. Klik untuk hapus tanda.` : 'Belum ditandai disubmit. Klik untuk tandai (catatan internal, bukan submit nyata).'}
                     >
                       {settingsBusy === `${p.id}-gsc` ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Search className="h-2.5 w-2.5" />}
-                      {p.gscSubmittedAt ? '✓ Aktif inspeksi GSC' : '✗ Belum inspeksi GSC'}
+                      {p.gscSubmittedAt ? '✓ Sudah disubmit' : '✗ Belum disubmit'}
                     </button>
                   </div>
                 </div>

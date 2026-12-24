@@ -11,6 +11,8 @@
  */
 import type { Metadata } from 'next'
 import { db } from './db'
+import { clipWords, displayTitle, MAX_TITLE, MAX_DESC } from './seo-text'
+import { httpImageUrl, productOffers } from './seo-jsonld'
 import {
   getSubSite,
   subSiteUrl,
@@ -148,18 +150,16 @@ export function siteProductMetadata(
   },
 ): Metadata {
   const url = subSiteItemUrl(site.slug, p.slug)
-  const title = p.seoTitle || `${p.name} — ${site.name}`
-  const desc = p.seoDescription || p.shortDesc || site.tagline
-  const img = p.imageUrl
-    ? p.imageUrl.startsWith('http')
-      ? p.imageUrl
-      : `${PUBLIC_BASE_URL}${p.imageUrl}`
-    : `${PUBLIC_BASE_URL}${site.ogImage}`
+  // seoTitle tersimpan bisa terpotong di tengah kata (generator lama slice(0,60)) → dibersihkan,
+  // lalu dipotong 60 char di batas kata. Tanpa suffix template layout (title absolute).
+  const title = clipWords(displayTitle(p.seoTitle, p.name), MAX_TITLE) || `${p.name} — ${site.name}`
+  const desc = clipWords(p.seoDescription || p.shortDesc || site.tagline, MAX_DESC)
+  const img = httpImageUrl(p.imageUrl) || `${PUBLIC_BASE_URL}${site.ogImage}`
   return {
     title: { absolute: title },
     description: desc,
     alternates: { canonical: url },
-    robots: { index: true, follow: true },
+    robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
     openGraph: {
       title,
       description: desc,
@@ -215,7 +215,9 @@ export function siteLandingJsonLd(site: ResolvedSite) {
   ]
 }
 
-/** JSON-LD Product + BreadcrumbList untuk detail produk sub-site. */
+/** JSON-LD Product + BreadcrumbList untuk detail produk sub-site.
+ *  Penawaran (offers) jujur: label harga → PriceSpecification, rentang → AggregateOffer, harga 0 tanpa
+ *  label → "Call for Price" (bukan price: 0). Gambar hanya URL http(s) valid. */
 export function siteProductJsonLd(
   site: ResolvedSite,
   p: {
@@ -228,21 +230,28 @@ export function siteProductJsonLd(
     priceMax?: number | bigint | null
     priceLabel?: string | null
     imageUrl?: string | null
+    stock?: number | null
   },
 ) {
   const url = subSiteItemUrl(site.slug, p.slug)
-  const offers = p.priceLabel
-    ? { '@type': 'Offer', priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'IDR', description: p.priceLabel } }
-    : p.priceMin && p.priceMax
-      ? { '@type': 'AggregateOffer', priceCurrency: 'IDR', lowPrice: p.priceMin, highPrice: p.priceMax }
-      : { '@type': 'Offer', price: p.price, priceCurrency: 'IDR', availability: 'https://schema.org/InStock' }
+  const offers = productOffers({
+    price: p.price,
+    priceMin: p.priceMin,
+    priceMax: p.priceMax,
+    priceLabel: p.priceLabel,
+    url,
+    inStock: (p.stock ?? 1) > 0,
+    sellerName: site.name,
+    range: true,
+  })
+  const image = httpImageUrl(p.imageUrl)
   return [
     {
       '@context': 'https://schema.org',
       '@type': 'Product',
       name: p.name,
       description: p.shortDesc || p.description || site.tagline,
-      image: p.imageUrl ? [p.imageUrl.startsWith('http') ? p.imageUrl : `${PUBLIC_BASE_URL}${p.imageUrl}`] : undefined,
+      image: image ? [image] : undefined,
       url,
       offers,
       brand: { '@type': 'Brand', name: site.name },

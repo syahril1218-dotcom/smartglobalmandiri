@@ -1,5 +1,7 @@
 import { db } from '@/lib/db'
 import { notFound } from 'next/navigation'
+import { bumpViewCountSafe } from '@/lib/view-count'
+import { clientKeywordsList } from '@/lib/seo-text'
 import { DigitalCardClient } from '../card/[slug]/card-client'
 import type { Metadata } from 'next'
 
@@ -73,15 +75,9 @@ export default async function ShortCardPage({ params }: { params: Promise<{ slug
 
   // === SERVER-SIDE VIEW TRACKING ===
   // Increment viewCount server-side supaya terhitung meski JS tidak jalan
-  // (e.g., di in-app browser WhatsApp/Telegram, atau crawler)
-  try {
-    await db.digitalCard.update({
-      where: { id: card.id },
-      data: { viewCount: { increment: 1 } },
-    })
-  } catch (e) {
-    console.error('Server-side view track error:', e)
-  }
+  // (e.g., di in-app browser WhatsApp/Telegram, atau crawler).
+  // Tanpa mengubah updatedAt (lastmod sitemap hanya berubah saat isi berubah).
+  bumpViewCountSafe('DigitalCard', card.id)
 
   // Fetch top products for backlink section
   const products = await db.product.findMany({
@@ -115,10 +111,15 @@ export default async function ShortCardPage({ params }: { params: Promise<{ slug
     address: card.address ? { '@type': 'PostalAddress', streetAddress: card.address } : undefined,
   }
 
+  // seoKeywordsList kartu bisa ratusan KB → hanya dikirim ke browser bila blok "Keywords Terkait"
+  // tampil (cukup 24 keyword pertama).
+  const { seoKeywordsList, ...cardLean } = card as any
+  const clientCard = { ...cardLean, seoKeywordsList: clientKeywordsList(seoKeywordsList, card.seoKeywordsVisible) }
+
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <DigitalCardClient card={JSON.parse(JSON.stringify(card))} products={JSON.parse(JSON.stringify(products))} />
+      <DigitalCardClient card={JSON.parse(JSON.stringify(clientCard))} products={JSON.parse(JSON.stringify(products))} />
     </>
   )
 }

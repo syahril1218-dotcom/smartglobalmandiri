@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
+import { clipWords, seoFallbackText, SEO_FIELD_LIMIT, SEO_TEXT_FIELDS, type SeoTextField } from '@/lib/seo-text'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -41,12 +42,16 @@ export async function POST(req: NextRequest) {
     if (!field || !namaProduk) {
       return NextResponse.json({ error: 'field & namaProduk wajib' }, { status: 400 })
     }
+    if (!(SEO_TEXT_FIELDS as readonly string[]).includes(field)) {
+      return NextResponse.json({ error: `Field "${String(field).slice(0, 40)}" tidak dikenal` }, { status: 400 })
+    }
+    const seoField = field as SeoTextField
 
     const hargaStr = harga ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(Number(harga)) : ''
     const toko = cpToko || 'Ruang Iklan'
     const lokasi = cpLokasi || ''
     const descShort = (deskripsi || '').slice(0, 280).replace(/\s+/g, ' ').trim()
-    const fallback = getFallback(field, namaProduk, kategori, hargaStr, toko, lokasi, descShort)
+    const fallback = seoFallbackText(seoField, { namaProduk, kategori, harga: hargaStr, cpToko: toko, cpLokasi: lokasi, deskripsi })
 
     // Dynamic import z-ai — endpoint internal-api.z.ai hanya reachable dari sandbox z.ai.
     // Jika gagal (Vercel prod), graceful degrade ke template fallback yang sudah humanis.
@@ -165,43 +170,17 @@ Buat text SHARE WhatsApp — yang dikirim user saat share produk ke teman/grup. 
       cleaned = cleaned.slice(1, -1).trim()
     }
     cleaned = cleaned.replace(/^(seo\s*(judul|deskripsi|keywords|h1|h2|h3)|judul|h1|h2|h3|title|description)\s*[:\-]\s*/i, '')
+    // Batas panjang per field: potong di batas kata (bukan mentah) bila AI melebihi batas.
+    const limit = SEO_FIELD_LIMIT[seoField]
+    if (limit) cleaned = clipWords(cleaned, limit)
 
     return NextResponse.json({ ok: true, content: cleaned, source: 'ai' })
   } catch (e: any) {
     console.error('AI generate SEO error:', e)
-    const fallback = getFallback(body?.field, body?.namaProduk, body?.kategori, '', body?.cpToko, body?.cpLokasi, body?.deskripsi)
+    const field = body?.field as SeoTextField
+    const fallback = SEO_TEXT_FIELDS.includes(field)
+      ? seoFallbackText(field, { namaProduk: body?.namaProduk, kategori: body?.kategori, harga: '', cpToko: body?.cpToko, cpLokasi: body?.cpLokasi, deskripsi: body?.deskripsi })
+      : ''
     return NextResponse.json({ ok: true, content: fallback, source: 'template' })
-  }
-}
-
-/** Fallback humanis (dipakai saat AI endpoint unreachable dari Vercel prod). */
-function getFallback(field: string, namaProduk: string, kategori: string, harga: string, cpToko?: string, cpLokasi?: string, deskripsi?: string) {
-  const toko = cpToko || 'SGM Store'
-  const lokasi = cpLokasi ? ` ${cpLokasi}` : ''
-  const kat = kategori || 'produk'
-  const descShort = (deskripsi || '').slice(0, 100).replace(/\n/g, ' ').trim()
-  switch (field) {
-    case 'seoJudul':
-      return `Jual ${namaProduk} Murah & Original — ${toko} 🛒`.slice(0, 60)
-    case 'seoDeskripsi':
-      return `${namaProduk} solusi tepat buat kamu ${descShort ? '— ' + descShort + '. ' : ''}${harga ? `Harga ramah mulai ${harga}, ` : ''}stok ready & kirim cepat. Pesan sekarang 🚚💬`.slice(0, 160)
-    case 'seoKeywords':
-      return `${namaProduk.toLowerCase()}, ${kat.toLowerCase()}, beli ${namaProduk.toLowerCase()}, jual ${namaProduk.toLowerCase()}, ${namaProduk.toLowerCase()} murah, ${namaProduk.toLowerCase()} original, harga ${namaProduk.toLowerCase()}, ${namaProduk.toLowerCase()} ${toko.toLowerCase()}${lokasi ? ', ' + cpLokasi!.toLowerCase() : ''}, ${namaProduk.toLowerCase()} terbaru, ${kat.toLowerCase()} terlengkap`.slice(0, 220)
-    case 'seoH1':
-      return `${namaProduk} — Solusi Tepat Buat Kamu 🛡️`.slice(0, 70)
-    case 'seoH2':
-      return 'Kenapa Produk Ini Wajib Punya? ✅'
-    case 'seoH3':
-      return `Keunggulan Beli di ${toko} 🚚`.slice(0, 45)
-    case 'iklanHooked':
-      return `🔥 PROMO SPESIAL HARI INI!\n${namaProduk} — kualitas oke punya${harga ? `, harga ramah mulai ${harga}` : ''} 💰\nStok terbatas, jangan sampe kehabisan ya! Pesan sekarang 🚚💬`
-    case 'floatingWaText':
-      return `Halo ${toko}, saya mau tanya ${namaProduk} masih ready gak ya? Harganya berapa? Terima kasih 🙏`
-    case 'closingIklan':
-      return `Jangan Sampe Kehabisan!\nStok terbatas${harga ? `, harga mulai ${harga}` : ''} — pesan sekarang lewat WhatsApp 🚀💬`
-    case 'shareWaText':
-      return `🔥 ${namaProduk}\n${harga ? `💰 Harga ${harga}\n` : ''}Lihat & pesan sekarang ya 👉`
-    default:
-      return ''
   }
 }

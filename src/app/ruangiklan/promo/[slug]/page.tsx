@@ -1,5 +1,6 @@
 import { db } from '@/lib/db'
 import { notFound } from 'next/navigation'
+import { clipWords } from '@/lib/seo-text'
 import PromoProdukClient from './promo-produk-client'
 import type { Metadata } from 'next'
 
@@ -16,8 +17,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const description = item.seoDeskripsi || item.deskripsi.slice(0, 160)
   const productUrl = `https://smartglobalmandiri.com/ruangiklan/${item.slug}`
   return {
-    title,
-    description,
+    // Halaman "bagikan promo" utk iklan yang sama dengan /ruangiklan/{slug} (isi produk identik).
+    // Canonical → halaman iklan utama (SEO lengkap) supaya sinyal Google tidak terbagi dua.
+    // Judul absolute: suffix template layout ("| PT. Smart Global Mandiri") memotong judul di 60 char.
+    title: { absolute: clipWords(title, 60) },
+    description: clipWords(description, 160),
+    alternates: { canonical: productUrl },
     openGraph: {
       title,
       description,

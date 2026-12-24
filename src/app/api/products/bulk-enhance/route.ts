@@ -3,6 +3,8 @@ import { getSession } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { generateIklanKeywords, keywordsToString } from '@/lib/seo-keywords'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
+import { seoFallbackText, type SeoTextField } from '@/lib/seo-text'
+import { productPublicPath } from '@/lib/sub-sites'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -15,36 +17,19 @@ export const maxDuration = 300
  *
  * 1. Loop SEMUA produk aktif, isi field SEO kosong (seoH2/H3/seoKeywords/iklanHooked/
  *    floatingWaText/shareWaText + seoTitle/seoDescription/seoH1/whatsappClosing kalau kosong)
- *    pakai template humanis (sama kayak fallback /api/ruangiklan/ai-generate-seo).
+ *    pakai template humanis (seoFallbackText — sama kayak fallback /api/ruangiklan/ai-generate-seo).
  * 2. Regenerate seoKeywordsList (engine 5000 keyword) — strengthen, selalu.
  * 3. Ping IndexNow (Bing/Yandex/Naver) untuk semua produk aktif — best-effort, batch concurrent.
+ *
+ * Status "Terindeks Google" TIDAK diubah di sini: ping IndexNow bukan bukti Google telah
+ * mengindeks (Google tidak memakai IndexNow). Status itu hanya diubah hasil cek nyata
+ * (job inspeksi harian / tombol cek) atau penandaan manual admin.
  *
  * Returns: { ok, total, enhanced, fieldsFilled, keywordsRegenerated, indexNowOk, message }
  */
 
-/** Fallback humanis (IDENTIK /api/ruangiklan/bulk-enhance.getFallback). */
-function getFallback(field: string, namaProduk: string, kategori: string, harga: string, cpToko?: string | null, cpLokasi?: string | null, deskripsi?: string | null): string {
-  const toko = cpToko || 'SGM Store'
-  const lokasi = cpLokasi ? ` ${cpLokasi}` : ''
-  const kat = kategori || 'produk'
-  const descShort = (deskripsi || '').slice(0, 100).replace(/\n/g, ' ').trim()
-  switch (field) {
-    case 'seoJudul': return `Jual ${namaProduk} Murah & Original — ${toko} 🛒`.slice(0, 60)
-    case 'seoDeskripsi': return `${namaProduk} solusi tepat buat kamu ${descShort ? '— ' + descShort + '. ' : ''}${harga ? `Harga ramah mulai ${harga}, ` : ''}stok ready & kirim cepat. Pesan sekarang 🚚💬`.slice(0, 160)
-    case 'seoKeywords': return `${namaProduk.toLowerCase()}, ${kat.toLowerCase()}, beli ${namaProduk.toLowerCase()}, jual ${namaProduk.toLowerCase()}, ${namaProduk.toLowerCase()} murah, ${namaProduk.toLowerCase()} original, harga ${namaProduk.toLowerCase()}, ${namaProduk.toLowerCase()} ${toko.toLowerCase()}${lokasi ? ', ' + cpLokasi!.toLowerCase() : ''}, ${namaProduk.toLowerCase()} terbaru, ${kat.toLowerCase()} terlengkap`.slice(0, 220)
-    case 'seoH1': return `${namaProduk} — Solusi Tepat Buat Kamu 🛡️`.slice(0, 70)
-    case 'seoH2': return 'Kenapa Produk Ini Wajib Punya? ✅'
-    case 'seoH3': return `Keunggulan Beli di ${toko} 🚚`.slice(0, 45)
-    case 'iklanHooked': return `🔥 PROMO SPESIAL HARI INI!\n${namaProduk} — kualitas oke punya${harga ? `, harga ramah mulai ${harga}` : ''} 💰\nStok terbatas, jangan sampe kehabisan ya! Pesan sekarang 🚚💬`
-    case 'floatingWaText': return `Halo ${toko}, saya mau tanya ${namaProduk} masih ready gak ya? Harganya berapa? Terima kasih 🙏`
-    case 'closingIklan': return `Jangan Sampe Kehabisan!\nStok terbatas${harga ? `, harga mulai ${harga}` : ''} — pesan sekarang lewat WhatsApp 🚀💬`
-    case 'shareWaText': return `🔥 ${namaProduk}\n${harga ? `💰 Harga ${harga}\n` : ''}Lihat & pesan sekarang ya 👉`
-    default: return ''
-  }
-}
-
-/** Map product field → iklan field name (untuk getFallback). */
-const FIELD_MAP: { prod: string; iklan: string }[] = [
+/** Map product field → nama field template (seoFallbackText). */
+const FIELD_MAP: { prod: string; iklan: SeoTextField }[] = [
   { prod: 'seoTitle', iklan: 'seoJudul' },
   { prod: 'seoDescription', iklan: 'seoDeskripsi' },
   { prod: 'seoKeywords', iklan: 'seoKeywords' },
@@ -92,7 +77,9 @@ export async function POST(req: NextRequest) {
       for (const { prod, iklan } of FIELD_MAP) {
         const cur = (p as any)[prod]
         if (!cur || !String(cur).trim()) {
-          updates[prod] = getFallback(iklan, p.name, kategori, hargaStr, cpToko, cpLokasi, p.description)
+          updates[prod] = seoFallbackText(iklan, {
+            namaProduk: p.name, kategori, harga: hargaStr, cpToko, cpLokasi, deskripsi: p.description,
+          })
           fieldsFilled++
           touched = true
         }
@@ -116,7 +103,7 @@ export async function POST(req: NextRequest) {
     // URL canonical PER-SITE: SGM utama → /produk/{slug}, sub-site → /{siteId}/{slug}.
     // (semua website harus terping — permintaan user: Auto-Detect/Submit semua website)
     const active = products.filter(p => p.isActive !== false && p.slug)
-    const canonicalUrl = (p: any) => p.siteId ? `${siteUrl}/${p.siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`
+    const canonicalUrl = (p: any) => siteUrl + productPublicPath(p)
     let indexNowOk = 0
     const BATCH = 10
     for (let i = 0; i < active.length; i += BATCH) {
@@ -129,12 +116,8 @@ export async function POST(req: NextRequest) {
       }))
     }
 
-    // Mark googleIndexed=true + gscSubmittedAt=now untuk SEMUA produk aktif (eligible index).
-    const now = new Date()
-    await Promise.all(active.map(p => db.product.update({
-      where: { id: p.id },
-      data: { googleIndexed: true, gscSubmittedAt: now },
-    }).catch(() => {})))
+    // TIDAK menandai googleIndexed/gscSubmittedAt di sini (lihat komentar header): IndexNow ≠ Google.
+    // Status indeks diperbarui job inspeksi harian (cek nyata) atau tombol cek manual.
 
     // Breakdown per-site utk pesan hasil (transparan: semua website tercakup).
     const perSite: Record<string, number> = {}
@@ -153,7 +136,7 @@ export async function POST(req: NextRequest) {
       indexNowOk,
       indexNowTotal: active.length,
       perSite,
-      message: `${enhancedCount}/${products.length} produk ${brandLabel} di-revise. ${fieldsFilled} field kosong diisi (SEO+AI 8 field). ${keywordsRegenerated} keyword list di-regenerate (5000). IndexNow: ${indexNowOk}/${active.length} pinged OK. Semua ditandai "✓ Terindeks" + "✓ Aktif inspeksi GSC".`,
+      message: `${enhancedCount}/${products.length} produk ${brandLabel} di-revise. ${fieldsFilled} field kosong diisi (SEO+AI). ${keywordsRegenerated} keyword list di-regenerate. IndexNow (Bing/Yandex): ${indexNowOk}/${active.length} URL terkirim. Catatan: IndexNow tidak untuk Google — status indeks Google berubah hanya setelah cek nyata (inspeksi harian / tombol cek).`,
     })
   } catch (e: any) {
     console.error('products bulk-enhance error:', e)

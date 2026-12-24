@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
+import { bumpViewCountSafe } from '@/lib/view-count'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,8 +17,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
   if (!article) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  // Increment view count
-  db.article.update({ where: { id: article.id }, data: { viewCount: { increment: 1 } } }).catch(() => {})
+  // Increment view count — tanpa mengubah updatedAt (lastmod sitemap)
+  bumpViewCountSafe('Article', article.id)
 
   return NextResponse.json({ article })
 }

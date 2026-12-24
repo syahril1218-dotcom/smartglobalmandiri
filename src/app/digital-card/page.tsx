@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic'
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
 
 export const metadata: Metadata = {
-  title: 'Kartu Nama Digital Profesional & Gratis — SGM Store',
+  // absolute: 51 char + suffix template layout ("| PT. Smart Global Mandiri") = 77 → terpotong di Google.
+  title: { absolute: 'Kartu Nama Digital Profesional & Gratis — SGM Store' },
   description: 'Kartu Nama Digital profesional & gratis dari SGM Store. Bagikan profil bisnis via link WA, terintegrasi e-commerce, galeri produk, & backlink SEO. Buat sekarang.',
   keywords: ['kartu nama digital', 'kartu nama online', 'digital card', 'kartu bisnis', 'kartu nama gratis', 'vcard'],
   alternates: { canonical: `${SITE_URL}/digital-card` },

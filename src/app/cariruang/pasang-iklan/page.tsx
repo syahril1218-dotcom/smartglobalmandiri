@@ -13,7 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
   if (!site) return { title: 'Pasang Iklan — CariRuang' }
   const siteName = 'CariRuang'
   return {
-    title: `Pasang Iklan Properti GRATIS — ${siteName} | Smart Global Mandiri`,
+    // absolute: tanpa suffix template layout (judul + "| PT. Smart Global Mandiri" > 60 char → terpotong).
+    title: { absolute: `Pasang Iklan Properti GRATIS — ${siteName} | SGM` },
     description: `Pasang iklan properti (rumah, tanah, ruko) GRATIS di ${siteName}. Isi form 5 menit → tayang setelah approve. WA langsung ke pemilik/agen, SEO optimal.`,
     keywords: ['pasang iklan properti gratis', 'jual rumah', 'jual tanah', 'pasang iklan cariruang', 'marketplace properti', 'smart global mandiri'],
     alternates: { canonical: `${SITE_URL}/cariruang/pasang-iklan` },

@@ -2,6 +2,9 @@ import { db } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import IklanDetailClient from './detail-client'
 import type { Metadata } from 'next'
+import { clientKeywordsList, clipWords, displayH1, displayTitle } from '@/lib/seo-text'
+import { httpImageUrl, productOffers } from '@/lib/seo-jsonld'
+import { bumpViewCountSafe } from '@/lib/view-count'
 
 export const revalidate = 60
 export const dynamic = 'force-dynamic'
@@ -16,15 +19,24 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     // Non-approved / not-found → noindex supaya halaman tidak publik tidak terindex Google
     return { title: 'Iklan tidak ditemukan', robots: { index: false, follow: false } }
   }
-  const title = item.seoJudul || `${item.namaProduk} — ${item.cpToko || item.cpNama} | Ruang Iklan SGM Store`
-  const description = item.seoDeskripsi || item.deskripsi.slice(0, 160)
+  // Judul: (1) absolute — tanpa itu root layout menambah " | PT. Smart Global Mandiri" di belakangnya
+  // (Google lalu memotong sendiri); (2) buang sisa kata terpotong dari data lama (disimpan mentah 60
+  // karakter); (3) deskripsi dipotong di batas kata, bukan slice(0, 160).
+  const rawTitle = item.seoJudul || `${item.namaProduk} — ${item.cpToko || item.cpNama} | Ruang Iklan SGM Store`
+  const title = clipWords(displayTitle(rawTitle, item.namaProduk), 60)
+  const description = clipWords(item.seoDeskripsi || item.deskripsi, 160)
   const canonical = `${SITE_URL}/ruangiklan/${item.slug}`
+  const image = httpImageUrl(item.gambarUrl)
   return {
-    title,
+    title: { absolute: title },
     description,
     keywords: item.seoKeywords?.split(',').map(k => k.trim()) || [item.namaProduk, item.kategori],
     alternates: { canonical },
-    robots: { index: true, follow: true },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
+    },
     openGraph: {
       title,
       description,
@@ -32,12 +44,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       url: canonical,
       siteName: 'Ruang Iklan SGM Store',
       locale: 'id_ID',
-      images: item.gambarUrl ? [{ url: item.gambarUrl, width: 1200, height: 630, alt: item.namaProduk }] : [],
+      ...(image ? { images: [{ url: image, alt: item.namaProduk }] } : {}),
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
+      ...(image ? { images: [image] } : {}),
     },
   }
 }
@@ -47,11 +60,9 @@ export default async function IklanDetailPage({ params }: { params: Promise<{ sl
   const item = await db.iklanProduk.findUnique({ where: { slug } })
   if (!item || item.status !== 'approved') notFound()
 
-  // Increment view (fire-and-forget)
-  db.iklanProduk.update({
-    where: { id: item.id },
-    data: { viewCount: { increment: 1 } },
-  }).catch(() => {})
+  // Increment view (fire-and-forget) — tanpa mengubah updatedAt (lastmod sitemap hanya berubah saat
+  // isi berubah)
+  bumpViewCountSafe('IklanProduk', item.id)
 
   // Parse JSON fields
   let gambarTambahan: string[] = []
@@ -61,21 +72,24 @@ export default async function IklanDetailPage({ params }: { params: Promise<{ sl
 
   // JSON-LD structured data: Product + Offer (rich result Google) + BreadcrumbList.
   const canonical = `${SITE_URL}/ruangiklan/${item.slug}`
+  // Gambar: hanya URL http(s) nyata (data:base64 tidak bisa diambil crawler) — utama + tambahan.
+  const images = [item.gambarUrl, ...gambarTambahan].filter((u): u is string => !!httpImageUrl(u))
   const productLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: item.namaProduk,
     description: item.deskripsi.slice(0, 300),
-    image: item.gambarUrl ? [item.gambarUrl] : [],
+    ...(images.length > 0 ? { image: images } : {}),
     category: item.kategori,
-    offers: {
-      '@type': 'Offer',
-      price: Number(item.harga),
-      priceCurrency: 'IDR',
-      availability: item.stok > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    // HARUS sama dgn harga yg terlihat di halaman: label ("Konsultasikan") atau angka > 0. Harga 0
+    // tanpa label → PriceSpecification "Call for Price", bukan angka karangan.
+    offers: productOffers({
+      price: item.harga,
+      priceLabel: item.priceLabel,
       url: canonical,
-      seller: { '@type': 'Organization', name: item.cpToko || item.cpNama },
-    },
+      inStock: item.stok > 0,
+      sellerName: item.cpToko || item.cpNama,
+    }),
     seller: { '@type': 'Organization', name: item.cpToko || item.cpNama },
   }
   const breadcrumbLd = {
@@ -103,8 +117,11 @@ export default async function IklanDetailPage({ params }: { params: Promise<{ sl
           linkProduk: item.linkProduk, linkShopee: item.linkShopee,
           linkTokopedia: item.linkTokopedia, linkTiktok: item.linkTiktok,
           linkLazada: item.linkLazada, linkBukalapak: item.linkBukalapak, linkBlibli: item.linkBlibli,
-          seoH1: item.seoH1, seoH2: item.seoH2, seoH3: item.seoH3,
-          seoKeywordsList: item.seoKeywordsList,
+          // H1: buang sisa template yg terpotong di tengah kata (data lama disimpan mentah 70 karakter).
+          seoH1: displayH1(item.seoH1, item.namaProduk), seoH2: item.seoH2, seoH3: item.seoH3,
+          // Daftar keyword bisa ratusan KB. Hanya dikirim ke browser kalau blok "Keywords Terkait"
+          // memang diaktifkan (cukup 24 keyword pertama) — kalau tidak, client tidak membacanya.
+          seoKeywordsList: clientKeywordsList(item.seoKeywordsList, item.seoKeywordsVisible),
           seoKeywordsVisible: item.seoKeywordsVisible,
           iklanHooked: item.iklanHooked, floatingWaText: item.floatingWaText,
           closingIklan: item.closingIklan, backlinkSgm: item.backlinkSgm,

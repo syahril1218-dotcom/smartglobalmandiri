@@ -9,6 +9,10 @@ export const dynamic = 'force-dynamic'
 // og:title & og:description BENAR-BENAR KOSONG → WA tampilkan poster sebagai LARGE FULL-WIDTH preview
 // Tidak ada text title/description yang menghalangi poster
 export const metadata: Metadata = {
+  // Canonical → /digital-card: isi halaman identik (MarketingClient sama), URL berbeda hanya utk cache
+  // OG WhatsApp. Tanpa ini halaman mewarisi canonical beranda → Google menganggapnya salinan beranda.
+  // WA tetap membaca og:* di bawah (judul/deskripsi kosong = pilihan utk preview LARGE).
+  alternates: { canonical: 'https://smartglobalmandiri.com/digital-card' },
   title: ' ',
   description: ' ',
   openGraph: {

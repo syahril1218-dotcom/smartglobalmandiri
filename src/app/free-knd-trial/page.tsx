@@ -9,8 +9,12 @@ export const dynamic = 'force-dynamic'
 // LANDSCAPE 1200x630 → WA LARGE PREVIEW format
 // Image URL: clean, no query params, no cache buster
 export const metadata: Metadata = {
-  title: 'GRATIS Trial 1 Bulan - Kartu Nama Digital SGM Store',
+  title: { absolute: 'GRATIS Trial 1 Bulan - Kartu Nama Digital SGM Store' },
   description: 'Kartu Nama Digital SGM Store. GRATIS 1 bulan penuh! Photo, kontak, sosmed, QR code - semua dalam 1 link. Klik untuk klaim!',
+  // Isi halaman identik dengan /digital-card (komponen MarketingClient sama); URL berbeda hanya agar
+  // WhatsApp mengambil poster OG baru. Canonical → /digital-card supaya Google tidak menganggapnya
+  // salinan beranda/antar-promo. Preview WhatsApp TIDAK terpengaruh (WA membaca og:*, bukan canonical).
+  alternates: { canonical: 'https://smartglobalmandiri.com/digital-card' },
   openGraph: {
     title: 'GRATIS Trial 1 Bulan - Kartu Nama Digital SGM Store',
     description: 'Kartu Nama Digital SGM Store. GRATIS 1 bulan penuh! Photo, kontak, sosmed, QR code - semua dalam 1 link. Klik untuk klaim!',

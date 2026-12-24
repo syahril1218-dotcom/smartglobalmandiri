@@ -198,7 +198,7 @@ export function AdminRuangIklan() {
       const idx = Array.isArray(data.indexNow) ? data.indexNow : []
       const okCount = idx.filter((r: any) => r?.ok).length
       if (idx.length && okCount > 0) {
-        toast.success(`✅ Approved + ping IndexNow ${okCount}/${idx.length} (Bing/Yandex/Naver). Google via sitemap 1-7 hari.`)
+        toast.success(`✅ Approved + ping IndexNow ${okCount}/${idx.length} (Bing/Yandex/Naver; Google tidak memakai IndexNow).`)
       } else if (idx.length) {
         toast.error('✅ Approved, tapi ping IndexNow gagal — cron harian retry 03:00.')
       } else {
@@ -270,9 +270,9 @@ export function AdminRuangIklan() {
       })
       const data = await res.json()
       if (data.ok) {
-        const status = data.indexed === true ? `✅ Terindeks Google${data.rank ? ` (rank ~#${data.rank})` : ''}` :
-                       data.indexed === false ? '❌ Belum terindeks Google' :
-                       '⚠️ Tidak bisa ditentukan (Google block) — cek manual via GSC'
+        const status = data.indexed === true ? `✅ Terdeteksi terindeks (cek site: — indikatif)${data.rank ? ` (rank ~#${data.rank})` : ''}` :
+                       data.indexed === false ? '❌ Belum terdeteksi terindeks (indikatif) — verifikasi di Search Console' :
+                       '⚠️ Tidak bisa ditentukan (Google block) — cek manual via Search Console'
         alert(`${item.namaProduk}\n${status}\n\nLink: ${data.productUrl}`)
         loadItems()
       } else {
@@ -283,9 +283,9 @@ export function AdminRuangIklan() {
   }
 
   // 📥 Auto-Detect Semua Produk (batch) — auto-fill SEO+AI 8 field → cek index Google → buka GSC.
-  // Setelah selesai → otomatis trigger GSC inspection (buka GSC + mark semua "✓ Aktif inspeksi").
+  // Setelah selesai → buka GSC (status "Terindeks" hanya berubah dari hasil cek, bukan dari submit).
   const handleAutoDetectAll = async () => {
-    if (!confirm('Auto-Detect Semua Produk Ruang Iklan?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google.\n🚀 LANGKAH 3: Buka GSC + mark semua "✓ Terindeks" + "✓ Aktif inspeksi GSC".')) return
+    if (!confirm('Auto-Detect Semua Produk Ruang Iklan?\n\n🪄 LANGKAH 1: Auto-fill SEO+AI 8 field kosong (seoJudul/seoDeskripsi/seoKeywords/seoH1/H2/H3/gambarUrl/iklanHooked) + regenerate 5000 keyword.\n🔍 LANGKAH 2: Cek index & rank Google (hasil cek "site:" — indikatif, bukan data resmi Google).\n🚀 LANGKAH 3: Buka GSC untuk verifikasi resmi.')) return
     setAutoDetecting('all')
     setBatchResult(null)
     try {
@@ -350,7 +350,7 @@ export function AdminRuangIklan() {
       const nextVal = d.gscSubmittedAt || null
       // Update items state (parent list) — gscSubmittedAt per item.
       setItems(prev => prev.map(x => x.id === item.id ? { ...x, gscSubmittedAt: nextVal } : x))
-      alert(`${nextVal ? '✓ Aktif' : '✗ Belum'} inspeksi GSC — ${item.namaProduk}`)
+      alert(`${nextVal ? '✓ Ditandai sudah disubmit' : '✗ Belum disubmit'} — ${item.namaProduk} (catatan internal, bukan status resmi Google)`)
     } catch (e: any) { alert('❌ ' + e.message) }
   }
 
@@ -368,7 +368,7 @@ export function AdminRuangIklan() {
     const firstUrl = `https://smartglobalmandiri.com/ruangiklan/${approvedItems[0].slug}`
     try { await navigator.clipboard.writeText(firstUrl) } catch {}
     window.open(gscUrlRI(), '_blank', 'noopener,noreferrer')
-    alert(`🔍 GSC dibuka — ${approvedItems.length} iklan Ruang Iklan ditandai "Aktif inspeksi". URL produk pertama tersalin: ${firstUrl}`)
+    alert(`🔍 GSC dibuka — ${approvedItems.length} iklan Ruang Iklan ditandai "sudah disubmit" (catatan internal; bukan bukti terindeks Google). URL produk pertama tersalin: ${firstUrl}`)
   }
 
   const pendingCount = items.filter(i => i.status === 'pending').length
@@ -423,14 +423,14 @@ export function AdminRuangIklan() {
         </button>
         <button
           onClick={async () => {
-            if (!confirm('Submit SEMUA iklan approved ke IndexNow + AUTO-REVISE inputan 5 tab?\n\n📡 IndexNow (Bing/Yandex/Naver): index 8-24 jam, Google via sitemap 1-7 hari.\n🪄 Auto-revise: field kosong diisi (SEO judul/desc/H1/H2/H3/hooked/closing/WA + CP default), keyword list di-regenerate 1500. Yang sudah lengkap jadi lebih kuat + cepat.\n\nSetelah selesai, GSC akan terbuka untuk inspeksi.')) return
+            if (!confirm('Submit SEMUA iklan approved ke IndexNow + AUTO-REVISE inputan 5 tab?\n\n📡 IndexNow (Bing/Yandex/Naver): biasanya crawl 8-24 jam. Google TIDAK memakai IndexNow — status "Terindeks" tidak berubah karena submit.\n🪄 Auto-revise: field kosong diisi (SEO judul/desc/H1/H2/H3/hooked/closing/WA + CP default), keyword list di-regenerate. Yang sudah lengkap jadi lebih kuat + cepat.\n\nSetelah selesai, GSC akan terbuka untuk inspeksi manual.')) return
             setBulkLoading('submit-all-iklan')
             try {
               // 1) Ping IndexNow (Bing/Yandex/Naver)
               const res = await fetch('/api/ruangiklan/rank-tracking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'submit-all' }) })
               const d = await res.json()
               if (!res.ok) { toast.error('❌ IndexNow: ' + (d.error || 'Gagal')); return }
-              toast.success(`✅ IndexNow: ${d.submitted} iklan pinged (${d.okCount}/${d.totalEngines} engine OK). Bing 8-24 jam, Google via sitemap 1-7 hari.`)
+              toast.success(`✅ IndexNow: ${d.submitted} iklan pinged (${d.okCount}/${d.totalEngines} engine OK). Bing/Yandex biasanya crawl 8-24 jam. Google tidak memakai IndexNow (temukan lewat sitemap/crawl).`)
 
               // 2) Auto-revise inputan 5 tab (Data/SEO+AI/Marketplace/Premium/Status) — fill incomplete + strengthen
               const res2 = await fetch('/api/ruangiklan/bulk-enhance', { method: 'POST', headers: { 'Content-Type': 'application/json' } })

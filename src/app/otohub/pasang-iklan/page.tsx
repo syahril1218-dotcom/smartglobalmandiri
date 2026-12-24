@@ -13,7 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
   if (!site) return { title: 'Pasang Iklan — OtoHub' }
   const siteName = 'OtoHub'
   return {
-    title: `Pasang Iklan Kendaraan GRATIS — ${siteName} | Smart Global Mandiri`,
+    // absolute: tanpa suffix template layout (judul + "| PT. Smart Global Mandiri" > 60 char → terpotong).
+    title: { absolute: `Pasang Iklan Kendaraan GRATIS — ${siteName} | SGM` },
     description: `Pasang iklan kendaraan (mobil, motor, sparepart) GRATIS di ${siteName}. Isi form 5 menit → tayang setelah approve. WA langsung ke penjual, SEO optimal.`,
     keywords: ['pasang iklan mobil gratis', 'jual motor', 'pasang iklan otohub', 'marketplace otomotif', 'smart global mandiri'],
     alternates: { canonical: `${SITE_URL}/otohub/pasang-iklan` },

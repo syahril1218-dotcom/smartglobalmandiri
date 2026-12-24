@@ -130,6 +130,16 @@ export function subSiteItemUrl(siteSlug: string, itemSlug: string): string {
   return `${subSiteUrl(siteSlug)}/${itemSlug}`
 }
 
+/**
+ * Path publik PRODUK (model Product) — satu aturan untuk semua tempat (sitemap, IndexNow,
+ * link admin, KND). Produk sub-site cariruang/otohub → /{siteId}/{slug}; lainnya → /produk/{slug}.
+ * `siteId='ruangiklan'` tidak punya route produk (/ruangiklan/[slug] = IklanProduk) → /produk/.
+ * (Dipakai juga /produk/[slug] redirect 308 + metadata noindex/canonical.)
+ */
+export function productPublicPath(p: { siteId?: string | null; slug: string }): string {
+  return p.siteId && p.siteId !== 'ruangiklan' ? `/${p.siteId}/${p.slug}` : `/produk/${p.slug}`
+}
+
 /** theme-color untuk <meta name="theme-color"> (gradient start). */
 export function subSiteThemeColor(slug: string): string {
   return getSubSite(slug)?.gradient[0] ?? '#1e3a8a'

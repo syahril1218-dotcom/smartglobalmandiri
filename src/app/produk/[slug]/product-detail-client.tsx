@@ -5,6 +5,7 @@ import { Star, MapPin, MessageCircle, Share2, Check, Eye, X, Sparkles, Truck, Sh
 import { formatIDR, discountPercent } from '@/lib/format'
 import { waProdukText } from '@/lib/wa-message'
 import { shareProdukText } from '@/lib/share-text'
+import { MAX_VISIBLE_KEYWORDS } from '@/lib/seo-text'
 import { KndButton } from '@/components/shared/knd-button'
 
 // Render deskripsi dgn parser ringan: "## " → H2, "### " → H3, "•"/"- " → bullet,
@@ -361,7 +362,8 @@ export function ProductDetailClient({ product, related }: { product: Product; re
             <div className="border-t p-4 sm:p-6 bg-gray-50">
               <h2 className="font-bold text-base text-gray-900 mb-3">Keywords Terkait</h2>
               <div className="flex flex-wrap gap-1.5">
-                {product.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).map((kw, i) => (
+                {/* Maks 24 keyword: daftar 5000 keyword = keyword stuffing menurut Google */}
+                {product.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).slice(0, MAX_VISIBLE_KEYWORDS).map((kw, i) => (
                   <span key={i} className="text-[11px] text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">{kw}</span>
                 ))}
               </div>

@@ -7,6 +7,8 @@ import {
   siteProductJsonLd,
 } from '@/lib/site-page'
 import { SiteProductDetailClient } from '@/components/site/site-product-detail-client'
+import { bumpViewCountSafe } from '@/lib/view-count'
+import { displayH1 } from '@/lib/seo-text'
 import type { Metadata, Viewport } from 'next'
 
 export const dynamic = 'force-dynamic'
@@ -39,12 +41,8 @@ export default async function CariRuangProductPage({ params }: { params: Promise
   const product = await fetchSiteProduct('cariruang', slug)
   if (!product) notFound()
 
-  // Increment view (fire-and-forget)
-  const { db } = await import('@/lib/db')
-  db.product.update({
-    where: { id: product.id },
-    data: { viewCount: { increment: 1 } },
-  }).catch(() => {})
+  // Increment view (fire-and-forget, tanpa mengubah updatedAt/lastmod sitemap)
+  bumpViewCountSafe('Product', product.id)
 
   // Fetch related products (same siteId, exclude current, take 6)
   const related = await fetchSiteProducts('cariruang', 24).then(ps =>
@@ -76,8 +74,7 @@ export default async function CariRuangProductPage({ params }: { params: Promise
           rating: product.rating,
           soldCount: product.soldCount,
           reviewCount: product.reviewCount,
-          keywords: product.keywords,
-          seoH1: product.seoH1,
+          seoH1: displayH1(product.seoH1, product.name),
           tipe: product.tipe,
           brand: product.brand,
           spesifikasi: product.spesifikasi,

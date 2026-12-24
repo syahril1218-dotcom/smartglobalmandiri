@@ -1,13 +1,28 @@
 import { db } from '@/lib/db'
 import { formatIDR, discountPercent } from '@/lib/format'
 import { ProductDetailClient } from './product-detail-client'
-import { redirect } from 'next/navigation'
+import { permanentRedirect, redirect } from 'next/navigation'
 import type { Metadata } from 'next'
+import { clientKeywordsList, clipWords, displayH1, displayTitle } from '@/lib/seo-text'
+import { httpImageUrl, productOffers } from '@/lib/seo-jsonld'
+import { getSubSite } from '@/lib/sub-sites'
+import { bumpViewCountSafe } from '@/lib/view-count'
 
 // force-dynamic: render saat request (hindari query DB saat build — DATABASE_URL belum tentu ada di build env).
 // Pattern PERSIS sama dgn /artikel/[slug] (yg sudah work di Vercel): hanya force-dynamic, TANPA
 // revalidate/dynamicParams (di Next 16, kombinasi tsb konflik → Next tetap collect page data saat build).
 export const dynamic = 'force-dynamic'
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
+
+/** SiteId produk yg punya halaman detail sendiri (/{siteId}/{slug}) → /produk/{slug} diteruskan ke sana.
+ *  'ruangiklan' BUKAN: /ruangiklan/[slug] adalah halaman Iklan Seller (tabel IklanProduk), bukan produk —
+ *  produk dgn siteId itu tetap dilayani di /produk/{slug}. (Live 24 Des 2026: 33 produk SGM, 9 cariruang,
+ *  6 otohub.) Tanpa cek ini redirect bisa menuju 404. */
+function productSubSiteOf(product: { siteId: string | null }): string | null {
+  const id = product.siteId
+  return id && id !== 'ruangiklan' && getSubSite(id) ? id : null
+}
 
 /** Generate SEO metadata per product — Google lihat ini saat crawl */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -26,39 +41,59 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     }
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
-  const productUrl = `${siteUrl}/produk/${product.slug}`
+  // Produk sub-site (CariRuang/OtoHub/dinamis) juga ketemu lewat /produk/{slug} → halaman kembar dgn
+  // /{siteId}/{slug}. Halaman ini diberi redirect permanen (lihat ProductPage); sebagai safety net
+  // metadata tidak di-index dan canonical-nya menunjuk ke URL sub-site. Bukti live 24 Des 2026:
+  // /produk/rumah-tropis-… dan /cariruang/rumah-tropis-… sama-sama 200 dgn canonical masing-masing sendiri.
+  const subSite = productSubSiteOf(product)
+  if (subSite) {
+    return {
+      title: { absolute: displayTitle(product.seoTitle, product.name) },
+      description: clipWords(product.seoDescription || product.shortDesc || product.name, 160),
+      alternates: { canonical: `${SITE_URL}/${subSite}/${product.slug}` },
+      robots: { index: false, follow: true },
+    }
+  }
+
+  const productUrl = `${SITE_URL}/produk/${product.slug}`
   const priceNum = Number(product.price)
   const disc = discountPercent(priceNum, product.originalPrice || 0)
   // Guard 'null' string (legacy bug String(null)): jangan tampilkan literal "null" sbg harga.
   const lbl = product.priceLabel && String(product.priceLabel).toLowerCase() !== 'null' ? product.priceLabel : null
   const priceText = lbl ? lbl : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
 
+  // Judul JUJUR: (1) absolute — tanpa itu root layout menambah " | PT. Smart Global Mandiri" → judul 60
+  // karakter jadi 86, Google memotongnya sendiri; (2) displayTitle membuang sisa template yg terpotong
+  // di tengah kata (data lama disimpan mentah 60 karakter).
+  const title = displayTitle(product.seoTitle, product.name)
+  const description = clipWords(
+    product.seoDescription || product.shortDesc || `${product.name} - ${product.brand || ''} ${product.tipe || ''}. Harga ${priceText}. Beli sekarang di SGM Store!`,
+    160,
+  )
+
   // FIX: Jangan pakai data URL untuk og:image dan twitter:image
   // Google tidak bisa index data URL → GSC error
-  const httpImageUrl = product.imageUrl && product.imageUrl.startsWith('http')
-    ? product.imageUrl
-    : undefined // data URL → jangan kirim ke Google
+  const httpImageUrlSafe = httpImageUrl(product.imageUrl)
 
   return {
-    title: product.seoTitle || `${product.name} - Harga ${priceText} | SGM`,
-    description: product.seoDescription || product.shortDesc || `${product.name} - ${product.brand || ''} ${product.tipe || ''}. Harga ${priceText}. Beli sekarang di SGM Store!`,
+    title: { absolute: title },
+    description,
     keywords: product.keywords?.split(',').map(k => k.trim()) || [],
     alternates: { canonical: productUrl },
     openGraph: {
-      title: product.seoTitle || product.name,
-      description: product.seoDescription || product.shortDesc || '',
+      title,
+      description,
       url: productUrl,
       siteName: 'PT. Smart Global Mandiri (SGM)',
-      images: httpImageUrl ? [{ url: httpImageUrl, width: 600, height: 600, alt: product.name }] : [],
+      images: httpImageUrlSafe ? [{ url: httpImageUrlSafe, width: 600, height: 600, alt: product.name }] : [],
       type: 'website',
       locale: 'id_ID',
     },
     twitter: {
       card: 'summary_large_image',
-      title: product.seoTitle || product.name,
-      description: product.seoDescription || product.shortDesc || '',
-      images: httpImageUrl ? [httpImageUrl] : [],
+      title,
+      description,
+      images: httpImageUrlSafe ? [httpImageUrlSafe] : [],
     },
     robots: {
       index: product.isActive,
@@ -175,10 +210,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     redirect('/ruangiklan')
   }
 
+  // Produk sub-site punya URL resmi di /{siteId}/{slug} (sitemap + canonical ada di sana). URL
+  // /produk/{slug} utk produk ini adalah halaman kembar: sebelumnya ikut ter-render 200 dgn canonical
+  // sendiri → 2 URL bersaing dgn isi sama, Google memilih sendiri salah satunya (yg kalah "hilang"
+  // dari hasil pencarian). Redirect permanen (308) → sinyal semua terkumpul di satu URL.
+  if (productSubSiteOf(product)) permanentRedirect(`/${product.siteId}/${product.slug}`)
+
+  // "Produk lainnya" hanya sesama produk SGM (link tetap ke /produk/{slug} — bukan ke sub-site).
   const related = await db.product.findMany({
     where: {
       categoryId: product.categoryId,
       isActive: true,
+      siteId: null,
       id: { not: product.id },
     },
     take: 6,
@@ -189,7 +232,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     },
   })
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
+  const siteUrl = SITE_URL
   const productUrl = `${siteUrl}/produk/${product.slug}`
   const priceNum = Number(product.price)
   const disc = discountPercent(priceNum, product.originalPrice || 0)
@@ -197,41 +240,29 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const lbl = product.priceLabel && String(product.priceLabel).toLowerCase() !== 'null' ? product.priceLabel : null
   const priceText = lbl ? lbl : (priceNum === 0 ? 'Call for Price' : `Rp ${priceNum.toLocaleString('id-ID')}`)
 
-  // FIX: Google REQUIRES image & offers di Product schema
-  // Jika data URL → pakai placeholder HTTP URL (Google bisa index)
-  // Jika price=0 → pakai price=1 (Call for Price, Google butuh angka)
-  const jsonLdImage = product.imageUrl && product.imageUrl.startsWith('http')
-    ? [product.imageUrl]
-    : [`https://placehold.co/400x400/1e40af/white?text=${encodeURIComponent(product.name.slice(0, 20))}`]
+  // Gambar utk structured data: hanya URL http(s) nyata. Sebelumnya data URL diganti placeholder
+  // placehold.co — gambar itu bukan produknya. Tanpa gambar nyata, `image` tidak ditulis.
+  const jsonLdImage = [httpImageUrl(product.imageUrl)].filter((u): u is string => !!u)
 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
     description: product.seoDescription || product.shortDesc || `${product.name} - ${product.brand || ''} ${product.tipe || ''}`,
-    image: jsonLdImage,
+    ...(jsonLdImage.length > 0 ? { image: jsonLdImage } : {}),
     sku: product.id,
     mpn: product.id,
     brand: { '@type': 'Brand', name: product.brand || 'SGM' },
     category: product.category?.name,
-    offers: {
-      '@type': 'Offer',
+    // HARUS sama dgn harga yg terlihat: label ("Konsultasikan") atau angka > 0 atau tanpa angka.
+    // Dulu: `price: 1` saat harga 0 → harga palsu (tidak tampil di halaman).
+    offers: productOffers({
+      price: product.price,
+      priceLabel: lbl,
       url: productUrl,
-      price: product.price > 0 ? product.price : 1,
-      priceCurrency: 'IDR',
-      availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      itemCondition: 'https://schema.org/NewCondition',
-      seller: {
-        '@type': 'Organization',
-        name: 'PT. Smart Global Mandiri',
-        contactPoint: {
-          '@type': 'ContactPoint',
-          telephone: '+62-821-2215-4618',
-          contactType: 'sales',
-          availableLanguage: ['Indonesian'],
-        },
-      },
-    },
+      inStock: product.stock > 0,
+      sellerName: 'PT. Smart Global Mandiri',
+    }),
     ...(product.reviewCount > 0 ? {
       aggregateRating: {
         '@type': 'AggregateRating',
@@ -252,11 +283,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ],
   }
 
-  // Increment view count
-  db.product.update({
-    where: { id: product.id },
-    data: { viewCount: { increment: 1 } },
-  }).catch(() => {})
+  // Increment view count — tanpa mengubah updatedAt (lastmod sitemap hanya berubah saat isi berubah)
+  bumpViewCountSafe('Product', product.id)
+
+  // Kolom keyword bisa ratusan KB (generator membuat 5000 keyword). Browser hanya membutuhkan
+  // seoKeywordsList kalau blok "Keywords Terkait" memang ditampilkan (dan cukup 24 keyword pertama);
+  // keywords & seoKeywords tidak dibaca client sama sekali. Bukti live 24 Des 2026: HTML halaman
+  // produk ±200 KB karena ini.
+  const { seoKeywordsList, seoKeywords, keywords, ...lean } = product as any
+  const clientProduct = {
+    ...lean,
+    seoKeywordsList: clientKeywordsList(seoKeywordsList, product.seoKeywordsVisible),
+  }
+  // H1: buang sisa template yg terpotong di tengah kata (data lama disimpan mentah 70 karakter).
+  clientProduct.seoH1 = displayH1(product.seoH1, product.name)
 
   return (
     <>
@@ -274,7 +314,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       {/* JSON.parse(JSON.stringify) — coerce BigInt price → Number (via db.ts BigInt.prototype.toJSON)
           untuk serialisasi prop server→client. Pattern sama dgn 5 page lain (cariruang/otohub/dll).
           Runtime: price jadi Number (≤2^53, cover Rp 10 Triliun). TS: JSON.parse return any → no type error. */}
-      <ProductDetailClient product={JSON.parse(JSON.stringify(product))} related={JSON.parse(JSON.stringify(related))} />
+      <ProductDetailClient product={JSON.parse(JSON.stringify(clientProduct))} related={JSON.parse(JSON.stringify(related))} />
     </>
   )
 }

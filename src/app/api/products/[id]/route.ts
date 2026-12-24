@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
 import { safePrice, safeBigIntField, updateProductSafe } from '@/lib/safe-price'
+import { bumpViewCountSafe } from '@/lib/view-count'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,11 +26,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
   if (!product) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  // Increment view count (fire-and-forget, don't block response)
-  db.product.update({
-    where: { id: product.id },
-    data: { viewCount: { increment: 1 } },
-  }).catch(() => {})
+  // Increment view count (fire-and-forget, don't block response) — tanpa mengubah updatedAt
+  // (updatedAt = lastmod sitemap; view bukan perubahan isi)
+  bumpViewCountSafe('Product', product.id)
 
   const related = await db.product.findMany({
     where: {

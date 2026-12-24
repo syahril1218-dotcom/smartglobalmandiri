@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic'
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
 
 export const metadata: Metadata = {
-  title: 'Ruang Iklan SGM Store — Marketplace Produk',
+  // absolute: 40 char + suffix template layout ("| PT. Smart Global Mandiri") = 66 → terpotong di Google.
+  title: { absolute: 'Ruang Iklan SGM Store — Marketplace Produk' },
   description: 'Marketplace Ruang Iklan SGM Store. Temukan produk dari berbagai kategori: Telepon, Nursecall, Reparasi, Rumah, Fashion, Kecantikan, Lain-lain. Pasang iklan gratis.',
   keywords: ['ruang iklan', 'marketplace', 'telepon', 'nursecall', 'reparasi', 'rumah', 'fashion', 'kecantikan', 'pasang iklan gratis'],
   alternates: { canonical: `${SITE_URL}/ruangiklan` },

@@ -13,7 +13,11 @@ export const dynamic = 'force-dynamic'
 //
 // og:title & og:description berisi promo text → muncul di BAWAH poster (tidak menghalangi)
 export const metadata: Metadata = {
-  title: '🎁 GRATIS Trial 1 Bulan — Kartu Nama Digital',
+  // Isi halaman identik dengan /digital-card (komponen MarketingClient sama); URL berbeda hanya agar
+  // WhatsApp mengambil poster OG baru. Canonical → /digital-card supaya Google tidak menganggapnya
+  // salinan beranda/antara-halaman-promo. Preview WhatsApp TIDAK terpengaruh (WA membaca og:*).
+  alternates: { canonical: 'https://smartglobalmandiri.com/digital-card' },
+  title: { absolute: '🎁 GRATIS Trial 1 Bulan — Kartu Nama Digital' },
   description: 'Kartu Nama Digital SGM Store. GRATIS 1 bulan penuh! Photo, kontak, sosmed, QR code — semua dalam 1 link. Klik untuk klaim!',
   openGraph: {
     title: '🎁 GRATIS Trial 1 Bulan — Kartu Nama Digital',

@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { pingContentIndexNow, submitToIndexNow } from '@/lib/seo-indexnow'
 import { detectGoogleIndex as detectGoogleIndexShared } from '@/lib/google-detect'
+import { productPublicPath } from '@/lib/sub-sites'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -47,8 +48,8 @@ async function resolveTrackable(id: string) {
     select: { id: true, slug: true, name: true, seoTitle: true, seoH1: true, imageUrl: true, siteId: true },
   })
   if (prod) {
-    // Sub-site product (siteId=cariruang/otohub) → URL /{siteId}/{slug}; SGM utama → /produk/{slug}.
-    const prodUrl = prod.siteId ? `${SITE_BASE}/${prod.siteId}/${prod.slug}` : `${SITE_BASE}/produk/${prod.slug}`
+    // URL resmi produk (sub-site → /{siteId}/{slug}; SGM utama → /produk/{slug}) — aturan sama dgn sitemap.
+    const prodUrl = SITE_BASE + productPublicPath(prod)
     return {
       kind: 'sgm' as const,
       id: prod.id,
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
         ...prods.map(p => ({
           kind: 'sgm' as const,
           it: p,
-          productUrl: p.siteId ? `${SITE_BASE}/${p.siteId}/${p.slug}` : `${SITE_BASE}/produk/${p.slug}`,
+          productUrl: SITE_BASE + productPublicPath(p),
           query: p.seoTitle || p.seoH1 || p.name,
         })),
       ]
@@ -195,8 +196,9 @@ export async function POST(req: NextRequest) {
           SITE_BASE,
         )
         const now = new Date()
-        // Mark gscSubmittedAt + googleIndexed=true (URL sudah disubmit ke search engines = eligible index).
-        await Promise.all(prods.map(p => db.product.update({ where: { id: p.id }, data: { gscSubmittedAt: now, googleIndexed: true } }).catch(() => {})))
+        // Catat waktu submit saja. TIDAK menandai googleIndexed: submit ke mesin pencari ≠ bukti Google
+        // telah mengindeks (Google tidak memakai IndexNow). Status indeks hanya diubah cek nyata.
+        await Promise.all(prods.map(p => db.product.update({ where: { id: p.id }, data: { gscSubmittedAt: now } }).catch(() => {})))
         const okCount = idxResults.filter(r => r.ok).length
         return NextResponse.json({
           ok: true,
@@ -218,8 +220,8 @@ export async function POST(req: NextRequest) {
         SITE_BASE,
       )
       const now = new Date()
-      // Record timestamp + mark googleIndexed=true untuk semua iklan (best-effort).
-      await Promise.all(iklans.map(it => db.iklanProduk.update({ where: { id: it.id }, data: { gscSubmittedAt: now, googleIndexed: true } }).catch(() => {})))
+      // Catat waktu submit saja — tanpa googleIndexed (lihat cabang siteId di atas).
+      await Promise.all(iklans.map(it => db.iklanProduk.update({ where: { id: it.id }, data: { gscSubmittedAt: now } }).catch(() => {})))
       const okCount = idxResults.filter(r => r.ok).length
       return NextResponse.json({
         ok: true,
@@ -244,27 +246,25 @@ export async function POST(req: NextRequest) {
         updateData.googleIndexed = !!value
         break
       case 'mark-submitted': {
-        // REAL submission: ping IndexNow (Bing/Yandex/Naver) real-time + record timestamp.
-        // Bukan cuma flag manual — ini benar-benar submit URL ke search engine (Bing 8-24 jam).
-        // Google via sitemap (otomatis, 1-7 hari) — tidak perlu inspeksi manual GSC (kuota terbatas).
+        // Submit nyata: ping IndexNow (Bing/Yandex/Naver) real-time + catat waktu submit.
+        // BUKAN submit ke Google — Google tidak memakai IndexNow; halaman ditemukan lewat
+        // sitemap/crawl, dan untuk mempercepat: Search Console → URL Inspection → minta pengindeksan.
         const idxResults = await pingContentIndexNow(resolved.productUrl, SITE_BASE, [`${SITE_BASE}/ruangiklan`])
         updateData.gscSubmittedAt = new Date()
         await updateRank(resolved.kind, resolved.id, updateData)
         return NextResponse.json({ ok: true, indexNow: idxResults, productUrl: resolved.productUrl })
       }
       case 'toggle-gsc': {
-        // Toggle GSC inspection flag per-card (✓ Aktif / ✗ Belum).
+        // Toggle tanda "sudah disubmit" per-card (✓ / ✗) — catatan internal admin.
         // RINGAN — tidak ping IndexNow (guna mark-submitted utk submission real).
-        // Mencatat timestamp inspect terakhir utk tracking "aktif inspeksi di GSC".
-        // Saat AKTIFKAN → juga set googleIndexed=true (URL di-inspeksi GSC = eligible index).
+        // Tidak mengubah googleIndexed: tanda manual bukan bukti indeks Google.
         const current = resolved.kind === 'iklan'
           ? await db.iklanProduk.findUnique({ where: { id: resolved.id }, select: { gscSubmittedAt: true } })
           : await db.product.findUnique({ where: { id: resolved.id }, select: { gscSubmittedAt: true } })
         const nextVal = current?.gscSubmittedAt ? null : new Date()
         updateData.gscSubmittedAt = nextVal
-        if (nextVal) updateData.googleIndexed = true  // Aktif inspeksi → mark Terindeks
         await updateRank(resolved.kind, resolved.id, updateData)
-        return NextResponse.json({ ok: true, gscSubmittedAt: nextVal, googleIndexed: !!nextVal, productUrl: resolved.productUrl })
+        return NextResponse.json({ ok: true, gscSubmittedAt: nextVal, productUrl: resolved.productUrl })
       }
       case 'set-rank':
         updateData.googleRank = value ? Number(value) : null
@@ -381,13 +381,17 @@ export async function GET(req: NextRequest) {
     score = Math.min(100, Math.round(score))
 
     const productUrl = resolved.productUrl
+    // searchConsole: halaman properti di Search Console (laporan Sitemap & URL Inspection ada di sana).
+    // Dulu "pingSitemap" → google.com/ping?sitemap=… — endpoint itu sudah dipensiunkan Google (2023).
+    // bingSubmit: beranda Bing Webmaster Tools (submit sitemap manual / IndexNow ada di sana).
+    const gscProperty = `https://search.google.com/search-console?resource_id=${encodeURIComponent(SITE_BASE)}`
     const gscLinks = {
-      urlInspection: `https://search.google.com/search-console?resource_id=${encodeURIComponent(SITE_BASE)}&url=${encodeURIComponent(productUrl)}`,
+      urlInspection: gscProperty + `&url=${encodeURIComponent(productUrl)}`,
       siteSearch: `https://www.google.com/search?q=${encodeURIComponent('site:' + productUrl)}`,
       productSearch: `https://www.google.com/search?q=${encodeURIComponent(resolved.query)}`,
-      pingSitemap: `https://www.google.com/ping?sitemap=${SITE_BASE}/sitemap.xml`,
-      submitUrl: `https://search.google.com/search-console?resource_id=${encodeURIComponent(SITE_BASE)}&url=${encodeURIComponent(productUrl)}&inspect`,
-      bingSubmit: `https://www.bing.com/webmaster/ping?sitemap=${SITE_BASE}/sitemap.xml`,
+      searchConsole: gscProperty,
+      submitUrl: gscProperty + `&url=${encodeURIComponent(productUrl)}&inspect`,
+      bingSubmit: 'https://www.bing.com/webmasters',
     }
 
     return NextResponse.json({

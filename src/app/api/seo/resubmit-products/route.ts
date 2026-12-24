@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { submitToIndexNow } from '@/lib/seo-indexnow'
 import { detectGoogleIndex } from '@/lib/google-detect'
+import { productPublicPath } from '@/lib/sub-sites'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
     })
     const products = (all as any[]).map(p => ({
       id: p.id, name: p.name, slug: p.slug,
-      url: p.siteId ? `${siteUrl}/${p.siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`,
+      url: siteUrl + productPublicPath(p),
     }))
 
     let indexed = 0, notIndexed = 0, unknown = 0, pinged = 0, pingFail = 0

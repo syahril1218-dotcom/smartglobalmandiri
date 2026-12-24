@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { THEMES, FONTS, getThemeByValue, getFontByValue } from '@/lib/card-themes'
 import { waKartuText } from '@/lib/wa-message'
+import { MAX_VISIBLE_KEYWORDS } from '@/lib/seo-text'
 
 interface SocialMedia {
   whatsapp?: string
@@ -1006,7 +1007,7 @@ export function DigitalCardClient({ card, products }: { card: Card; products: Pr
           <div className="mt-4 border-t p-4 sm:p-6 bg-gray-50 rounded-2xl">
             <h2 className="font-bold text-base text-gray-900 mb-3">Keywords Terkait</h2>
             <div className="flex flex-wrap gap-1.5">
-              {card.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).map((kw, i) => (
+              {card.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).slice(0, MAX_VISIBLE_KEYWORDS).map((kw, i) => (
                 <span key={i} className="text-[11px] text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">{kw}</span>
               ))}
             </div>

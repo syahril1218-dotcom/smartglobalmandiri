@@ -506,10 +506,10 @@ export function RuangIklanShowcaseGallery(props: ShowcaseGalleryProps) {
                 <button
                   onClick={() => onToggleGsc({ id: it.id, slug: it.slug, namaProduk: it.name, source: it.source as 'iklan' | 'sgm' })}
                   className={`mt-1 w-full text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center justify-center gap-0.5 ${it.gscSubmittedAt ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'}`}
-                  title={it.gscSubmittedAt ? `Aktif inspeksi GSC — terakhir: ${new Date(it.gscSubmittedAt).toLocaleString('id-ID')}. Klik untuk nonaktifkan.` : 'Belum di-inspeksi GSC. Klik untuk aktifkan.'}
+                  title={it.gscSubmittedAt ? `Sudah disubmit ke mesin pencari (manual/otomatis) — terakhir: ${new Date(it.gscSubmittedAt).toLocaleString('id-ID')}. Bukan bukti terindeks Google. Klik untuk hapus tanda.` : 'Belum ditandai disubmit. Klik untuk tandai (catatan internal, bukan submit nyata).'}
                 >
                   <Search className="h-2.5 w-2.5" />
-                  {it.gscSubmittedAt ? '✓ Aktif inspeksi GSC' : '✗ Belum inspeksi GSC'}
+                  {it.gscSubmittedAt ? '✓ Sudah disubmit' : '✗ Belum disubmit'}
                 </button>
               )}
 

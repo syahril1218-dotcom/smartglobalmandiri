@@ -146,9 +146,9 @@ export function AdminDigitalCard() {
       })
       const data = await safeJson(res)
       if (data.ok) {
-        const status = data.indexed === true ? `✅ Terindeks Google${data.rank ? ` (rank ~#${data.rank})` : ''}` :
-                       data.indexed === false ? '❌ Belum terindeks Google' :
-                       '⚠️ Tidak bisa ditentukan (Google block) — cek manual via GSC'
+        const status = data.indexed === true ? `✅ Terdeteksi terindeks (cek site: — indikatif)${data.rank ? ` (rank ~#${data.rank})` : ''}` :
+                       data.indexed === false ? '❌ Belum terdeteksi terindeks (indikatif) — verifikasi di Search Console' :
+                       '⚠️ Tidak bisa ditentukan (Google block) — cek manual via Search Console'
         toast.success(`${card.name}: ${status}`)
       } else {
         toast.error('Gagal: ' + (data.error || 'unknown'))

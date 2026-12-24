@@ -2,6 +2,11 @@ import { db } from '@/lib/db'
 import type { Metadata } from 'next'
 import { ArticleImage } from './article-image'
 import { waArtikelText } from '@/lib/wa-message'
+import { bumpViewCountSafe } from '@/lib/view-count'
+import { MAX_VISIBLE_KEYWORDS, MAX_TITLE, MAX_DESC, clipWords } from '@/lib/seo-text'
+
+// Suffix template judul di src/app/layout.tsx ("%s | PT. Smart Global Mandiri").
+const BRAND_SUFFIX = ' | PT. Smart Global Mandiri'
 
 // force-dynamic: render saat request (hindari query DB saat build — DATABASE_URL belum tentu ada di build env)
 export const dynamic = 'force-dynamic'
@@ -16,10 +21,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
   const articleUrl = `${siteUrl}/artikel/${article.slug}`
+  // Judul <title> maks 60 char tanpa kata terputus. Suffix merek layout ("| PT. Smart Global
+  // Mandiri", 26 char) hanya dipakai bila judul + suffix muat; jika tidak → judul saja (absolute).
+  const rawTitle = article.seoTitle || article.title
+  const fitsWithBrand = clipWords(rawTitle, MAX_TITLE - BRAND_SUFFIX.length) === rawTitle
+  const pageTitle = fitsWithBrand ? rawTitle : { absolute: clipWords(rawTitle, MAX_TITLE) }
+  const pageDescription = clipWords(article.seoDescription || article.excerpt || '', MAX_DESC)
 
   return {
-    title: article.seoTitle || article.title,
-    description: article.seoDescription || article.excerpt || '',
+    title: pageTitle,
+    description: pageDescription,
     keywords: article.tags?.split(',').map(t => t.trim()) || [],
     alternates: { canonical: articleUrl },
     openGraph: {
@@ -56,8 +67,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
     )
   }
 
-  // Increment view count
-  db.article.update({ where: { id: article.id }, data: { viewCount: { increment: 1 } } }).catch(() => {})
+  // Increment view count — tanpa mengubah updatedAt (lastmod sitemap)
+  bumpViewCountSafe('Article', article.id)
 
   // Related articles — internal linking untuk SEO (topical authority + distribusi PageRank)
   const related = await db.article.findMany({
@@ -150,7 +161,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
               <div className="border-t p-4 sm:p-6 bg-gray-50">
                 <h2 className="font-bold text-base text-gray-900 mb-3">Keywords Terkait</h2>
                 <div className="flex flex-wrap gap-1.5">
-                  {article.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).map((kw, i) => (
+                  {/* Maks 24 keyword: daftar 5000 keyword = keyword stuffing menurut Google */}
+                  {article.seoKeywordsList.split(',').map(k => k.trim()).filter(Boolean).slice(0, MAX_VISIBLE_KEYWORDS).map((kw, i) => (
                     <span key={i} className="text-[11px] text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">{kw}</span>
                   ))}
                 </div>

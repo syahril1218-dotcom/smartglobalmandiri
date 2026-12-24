@@ -31,9 +31,10 @@ export const metadata: Metadata = {
   creator: "PT. Smart Global Mandiri",
   publisher: "PT. Smart Global Mandiri",
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://smartglobalmandiri.com"),
-  alternates: {
-    canonical: "/",
-  },
+  // JANGAN pasang `alternates.canonical` di sini. Metadata layout menular ke SEMUA halaman di
+  // bawahnya: dulu `canonical: "/"` di layout membuat setiap halaman tanpa canonical sendiri
+  // (/ruangiklan/pasang-iklan, /promo-knd, /free-knd-trial, …) mengaku sebagai salinan beranda
+  // (cek live 24 Des 2026) → Google tidak menayangkannya. Canonical beranda dipasang di src/app/page.tsx.
   openGraph: {
     title: "PT. Smart Global Mandiri - Solusi Lengkap Kebutuhan Anda",
     description: "SGM Store — PT Smart Global Mandiri: Telepon, PBX, CCTV, Smart Home, Nursecall, Intercom, Elevator, herbal, skincare, property & fashion. Harga terbaik, kirim se-Indonesia.",

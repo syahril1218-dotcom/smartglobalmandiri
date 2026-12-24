@@ -8,10 +8,10 @@ export const maxDuration = 60
 
 /**
  * POST /api/seo/inspect-all
- * Force-submit SEMUA URL publik (produk + iklan + kartu nama + artikel + kategori +
- * halaman static) ke IndexNow (Bing/Yandex/Naver). Manual only (admin session).
- * IndexNow bisa membuat halaman ter-index di Bing dalam 8-24 jam. Google tidak ikut
- * IndexNow → discovery via sitemap (robots.txt), 1-7 hari.
+ * Force-submit SEMUA URL publik (produk + iklan + kartu nama + artikel + halaman static)
+ * ke IndexNow (Bing/Yandex/Naver). Manual only (admin session).
+ * IndexNow bisa membuat halaman ter-index di Bing dalam 8-24 jam. Google TIDAK memakai
+ * IndexNow — Google menemukan halaman lewat sitemap/crawl (waktu tidak pasti).
  *
  * URL yang disubmit HARUS URL canonical/SSR (mis. /produk/[slug], /ruangiklan/[slug],
  * /card/[slug]) — bukan pola query-param lama (?view=product&slug=) yang tidak match
@@ -29,9 +29,8 @@ export async function POST(req: NextRequest) {
   try {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://smartglobalmandiri.com'
 
-    const [products, categories, iklan, articles, cards] = await Promise.all([
+    const [products, iklan, articles, cards] = await Promise.all([
       db.product.findMany({ where: { isActive: true }, select: { slug: true, siteId: true } }),
-      db.category.findMany({ where: { isActive: true }, select: { id: true } }),
       db.iklanProduk.findMany({ where: { status: 'approved' }, select: { slug: true } }),
       db.article.findMany({ where: { isPublished: true }, select: { slug: true } }),
       db.digitalCard.findMany({ where: { isActive: true }, select: { slug: true } }),
@@ -48,9 +47,9 @@ export async function POST(req: NextRequest) {
 
     const urlList: string[] = [siteUrl, `${siteUrl}/sitemap.xml`, ...subSiteLandings]
     // Produk SEMUA WEBSITE — canonical SSR URL per-site:
-    // SGM utama → /produk/{slug}; sub-site → /{siteId}/{slug} (cariruang/otohub/ruangiklan).
+    // SGM utama → /produk/{slug}; sub-site → /{siteId}/{slug} (cariruang/otohub).
     for (const p of products) {
-      urlList.push(p.siteId ? `${siteUrl}/${p.siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`)
+      urlList.push(p.siteId && p.siteId !== 'ruangiklan' ? `${siteUrl}/${p.siteId}/${p.slug}` : `${siteUrl}/produk/${p.slug}`)
     }
     // Iklan seller (approved)
     for (const it of iklan) {
@@ -64,10 +63,8 @@ export async function POST(req: NextRequest) {
     for (const a of articles) {
       urlList.push(`${siteUrl}/artikel/${a.slug}`)
     }
-    // Kategori
-    for (const c of categories) {
-      urlList.push(`${siteUrl}/?category=${c.id}`)
-    }
+    // URL kategori (/?category=ID) TIDAK disubmit: itu beranda dgn query param (canonical-nya "/"),
+    // mesin pencari menganggapnya salinan beranda. Halaman kategori permanen belum ada (lihat laporan).
 
     // Submit ke IndexNow (aggregator + Bing + Yandex direct). Max 10.000 URL per request.
     const results = await submitToIndexNow(urlList, siteUrl)
@@ -94,12 +91,11 @@ export async function POST(req: NextRequest) {
         iklan: iklan.length,
         kartu: cards.length,
         artikel: articles.length,
-        kategori: categories.length,
       },
       results,
       message:
         successCount > 0
-          ? `✅ ${urlList.length} URLs SEMUA WEBSITE (produk ${products.length} · iklan ${iklan.length} · kartu ${cards.length} · artikel ${articles.length}) disubmit ke ${successCount} search engine!\n\nBing/Yandex index 8-24 jam. Google via sitemap (1-7 hari) — tidak perlu Request Indexing manual.`
+          ? `✅ ${urlList.length} URLs SEMUA WEBSITE (produk ${products.length} · iklan ${iklan.length} · kartu ${cards.length} · artikel ${articles.length}) disubmit ke ${successCount} search engine (IndexNow: Bing/Yandex/Naver)!\n\nBing/Yandex biasanya crawl 8-24 jam. Google TIDAK memakai IndexNow — Google menemukan halaman lewat sitemap/crawl (waktu tidak pasti); untuk mempercepat: Search Console → URL Inspection → "Minta pengindeksan" (kuota terbatas). Status "Terindeks" tidak berubah karena submit ini.`
           : '❌ Gagal submit. Pastikan file /sgm-seo-key.txt dapat diakses publik.',
     })
   } catch (e: any) {

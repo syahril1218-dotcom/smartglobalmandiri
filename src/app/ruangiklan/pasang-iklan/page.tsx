@@ -5,9 +5,12 @@ export const revalidate = 60
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Promo Gratis Pasang Iklan — SGM Store | Ruang Iklan',
+  // absolute: tanpa suffix template "| PT. Smart Global Mandiri" (judul 51 char + suffix = >60, terpotong).
+  title: { absolute: 'Promo Gratis Pasang Iklan — SGM Store | Ruang Iklan' },
   description: 'Pasang iklan produk Anda GRATIS di Ruang Iklan SGM Store. Pilih paket Gratis, Featured 50K, atau Premium 100K. Terhubung Shopee, Tokopedia, TikTok Shop, Instagram.',
   keywords: ['pasang iklan gratis', 'promo iklan', 'iklan produk', 'marketplace gratis', 'sgm store'],
+  alternates: { canonical: 'https://smartglobalmandiri.com/ruangiklan/pasang-iklan' },
+  robots: { index: true, follow: true },
   openGraph: {
     title: 'Promo Gratis Pasang Iklan — SGM Store | Ruang Iklan',
     description: 'Pasang iklan produk GRATIS. Pilih paket Gratis / Featured 50K / Premium 100K.',

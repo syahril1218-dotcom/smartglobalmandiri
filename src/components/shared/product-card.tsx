@@ -8,7 +8,11 @@
  * - KND button bottom-left + CardShare bottom-right (saudara <button>, HTML valid).
  * - Location + engagement row dapat pl-12 pr-12 supaya KND (kiri) & CardShare (kanan) tidak menutupi text.
  *
- * Card body = <button> (modal trigger via onClick). KND & CardShare = sibling <a> (target _blank).
+ * Card body = <a href="/produk/{slug}"> (tautan nyata — bisa di-crawl & dibuka di tab baru).
+ * Sebelumnya <button onClick> saja → kartu produk bukan tautan; mesin pencari tidak menemukan
+ * halaman produk lewat kartu di beranda/listing. onClick (navigasi dgn JS ke URL yg sama) tidak
+ * dipakai lagi — navigasi mengikuti tautan, termasuk ctrl/klik-tengah (buka di tab baru).
+ * KND & CardShare = sibling <a> (target _blank).
  */
 import { Star, MapPin, Eye } from 'lucide-react'
 import { formatIDR, formatNumber, discountPercent } from '@/lib/format'
@@ -32,11 +36,12 @@ interface ProductCardProps {
     stock?: number
     viewCount?: number
   }
+  /** Tidak dipakai lagi — kartu kini <a> (navigasi mengikuti tautan). Diterima utk kompatibilitas pemanggil. */
   onClick?: () => void
   className?: string
 }
 
-export function ProductCard({ product, onClick, className }: ProductCardProps) {
+export function ProductCard({ product, className }: ProductCardProps) {
   const disc = discountPercent(product.price, product.originalPrice)
   const soldOut = (product.stock ?? 1) <= 0
 
@@ -49,7 +54,9 @@ export function ProductCard({ product, onClick, className }: ProductCardProps) {
         className
       )}
     >
-      <button type="button" onClick={onClick} className="flex flex-col flex-1 w-full text-left">
+      {/* Produk sub-site (CariRuang/OtoHub) yg ikut tampil di beranda: /produk/{slug} diteruskan 308
+          ke /{siteId}/{slug} — jadi satu tautan utk semua produk. */}
+      <a href={`/produk/${product.slug}`} className="flex flex-col flex-1 w-full text-left">
         {/* Image — 140px, 360° Y-axis spin on hover (match Ruang Iklan + sub-sites) */}
         <div className="relative overflow-hidden bg-gray-50 rotate-3d-container" style={{ height: '140px' }}>
           {product.imageUrl ? (
@@ -145,9 +152,9 @@ export function ProductCard({ product, onClick, className }: ProductCardProps) {
             </div>
           )}
         </div>
-      </button>
+      </a>
 
-      {/* KND + Share — saudara <button> (HTML valid, match Ruang Iklan layout) */}
+      {/* KND + Share — saudara <a> (HTML valid, match Ruang Iklan layout) */}
       <div className="absolute bottom-1.5 left-1.5 z-10">
         <KndButton size="sm" variant="outline" href={`/knd/${product.slug}`} label="KND" title="Lihat Kartu Nama Digital penjual" />
       </div>

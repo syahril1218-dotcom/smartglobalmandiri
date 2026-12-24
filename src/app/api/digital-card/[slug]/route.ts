@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
+import { bumpViewCountSafe } from '@/lib/view-count'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 10
@@ -26,8 +27,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     if (!card || !card.isActive) {
       return NextResponse.json({ error: 'Card not found' }, { status: 404 })
     }
-    // Increment view count (fire-and-forget, no await)
-    db.digitalCard.update({ where: { id: card.id }, data: { viewCount: { increment: 1 } } }).catch(() => {})
+    // Increment view count (fire-and-forget, no await) — tanpa mengubah updatedAt (lastmod sitemap)
+    bumpViewCountSafe('DigitalCard', card.id)
     return NextResponse.json({ card })
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 })

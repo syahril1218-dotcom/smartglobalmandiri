@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Settings as SettingsIcon, Save, Loader2, MessageCircle, Send, Facebook, Eye, EyeOff, ExternalLink, Info, Lock, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -491,7 +491,8 @@ function SeoAnalyticsSection({ settings, update }: { settings: any, update: (key
             <li>Setelah terverifikasi, submit sitemap: <code className="bg-blue-100 px-1 rounded">https://smartglobalmandiri.com/sitemap.xml</code></li>
           </ol>
           <p className="text-[10px] text-blue-700 mt-2">
-            ⏱️ Google butuh 1-7 hari untuk index semua 682 produk Anda.
+            ⏱️ Waktu indeks Google tidak ada jaminan (umumnya beberapa hari sampai berminggu-minggu, tergantung crawl).
+            Google tidak memakai IndexNow — pastikan sitemap terdaftar & halaman punya tautan masuk.
           </p>
         </div>
 
@@ -512,6 +513,16 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
   const [forceInspecting, setForceInspecting] = useState(false)
   const [forceResult, setForceResult] = useState<any>(null)
 
+  // Riwayat eksekusi job otomatis (cron) — dibaca dari /api/seo/auto-inspect/status.
+  const [job, setJob] = useState<any>(null)
+  const loadJob = useCallback(async () => {
+    try {
+      const res = await fetch('/api/seo/auto-inspect/status', { cache: 'no-store' })
+      setJob(await res.json())
+    } catch { /* status riwayat opsional — jangan gagalkan halaman */ }
+  }, [])
+  useEffect(() => { loadJob() }, [loadJob])
+
   const intervalLabel: Record<string, string> = {
     '1day': 'harian (tiap 1 hari)',
     '1week': '1 minggu',
@@ -519,6 +530,29 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
     '1month': '1 bulan',
     '3months': '3 bulan',
   }
+
+  // Tampilkan waktu WIB (cron jalan 03.00–03.59 WIB; server & log pakai UTC).
+  const fmtWib = (iso?: string | null) => {
+    if (!iso) return '—'
+    return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      .format(new Date(iso))
+  }
+  const MODE_LABEL: Record<string, string> = {
+    full: 'Penuh — semua URL',
+    incremental: 'Harian — URL berubah + landing',
+    duplicate: 'Dilewati (anti dobel)',
+    error: 'GAGAL',
+  }
+  const TRIGGER_LABEL: Record<string, string> = {
+    cron: 'Cron otomatis',
+    bearer: 'Cron otomatis (bearer)',
+    manual: 'Manual (admin)',
+    open: 'Tanpa auth — set CRON_SECRET',
+  }
+  const siteTotal = (c: any) => (c ? c.landing + c.produk + c.iklan + c.knd + c.kartu + c.artikel : 0)
+  const SITE_LABEL: Record<string, string> = { sgm: 'SGM', ruangiklan: 'Ruang Iklan', cariruang: 'CariRuang', otohub: 'OtoHub', knd: 'Kartu Nama Digital' }
+  const lastCron = job?.lastCronSeen
+  const cronStale = !lastCron || Date.now() - Date.parse(lastCron.at) > 36 * 60 * 60 * 1000
 
   const runInspection = async () => {
     setInspecting(true)
@@ -535,6 +569,7 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
       setResult({ ok: false, message: e.message })
     } finally {
       setInspecting(false)
+      loadJob()
     }
   }
 
@@ -564,14 +599,66 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
         </div>
         <div>
           <h3 className="font-bold text-sm">Auto-Inspeksi Search Engine (SEO)</h3>
-          <p className="text-[10px] text-gray-500">Submit sitemap & URL produk ke IndexNow (Bing/Yandex/Naver) + Google via sitemap, otomatis sesuai jadwal</p>
+          <p className="text-[10px] text-gray-500">Submit URL semua website ke IndexNow (Bing/Yandex/Naver) tiap malam 03.00–03.59 WIB + Google via sitemap — membantu penemuan & crawl, bukan jaminan peringkat</p>
         </div>
       </div>
 
       <div className="space-y-3">
+        {/* Jadwal & riwayat eksekusi otomatis */}
+        <div className={`border rounded-lg p-3 ${cronStale ? 'bg-amber-50 border-amber-200' : 'bg-green-50 border-green-200'}`}>
+          <h4 className={`font-bold text-xs mb-1 ${cronStale ? 'text-amber-900' : 'text-green-900'}`}>
+            {cronStale ? '⏰ Cron Otomatis — belum ada eksekusi tercatat 36 jam terakhir' : '✅ Cron Otomatis berjalan'}
+          </h4>
+          <div className="text-[10px] space-y-0.5 text-gray-700">
+            <div>Jadwal Vercel Cron: <span className="font-mono">0 20 * * *</span> (UTC) → <strong>tiap malam 03.00–03.59 WIB</strong>. Plan Hobby: menit pasti tidak dijamin, tetap dalam rentang jam itu.</div>
+            <div>Eksekusi otomatis terakhir: <strong>{lastCron ? `${fmtWib(lastCron.at)} WIB · ${MODE_LABEL[lastCron.mode] || lastCron.mode} · ${lastCron.urls} URL` : '— belum tercatat'}</strong></div>
+            <div>Submit penuh terakhir: {fmtWib(job?.lastFullRun)} WIB · berikutnya: {job?.nextFullRun || '—'} (interval {intervalLabel[job?.interval] || '1 minggu'})</div>
+            {cronStale && (
+              <div className="mt-1 text-amber-900">
+                ⚠ Cek di Vercel: pilih project → <strong>Observability → Schedules → tab Cron Jobs</strong>; pastikan <span className="font-mono">/api/seo/auto-inspect</span> terdaftar dan cron tidak dalam keadaan Disable Cron Jobs. Riwayat ini baru terpasang → eksekusi pertama tercatat pada jadwal malam ini.
+              </div>
+            )}
+            {job?.cronSecretSet === false && (
+              <div className="mt-1 text-amber-900">⚠ <strong>CRON_SECRET belum diset</strong> → endpoint auto-inspeksi terbuka (tetap jalan). Set di Vercel → Settings → Environment Variables (Production) lalu redeploy.</div>
+            )}
+          </div>
+          <details className="mt-2">
+            <summary className="text-[10px] font-semibold text-gray-700 cursor-pointer">Riwayat eksekusi ({job?.runs?.length ?? 0})</summary>
+            <div className="mt-1 overflow-x-auto">
+              <table className="w-full text-[10px] border-collapse">
+                <thead>
+                  <tr className="text-left text-gray-500">
+                    <th className="py-1 pr-2 font-semibold">Waktu (WIB)</th>
+                    <th className="py-1 pr-2 font-semibold">Sumber</th>
+                    <th className="py-1 pr-2 font-semibold">Mode</th>
+                    <th className="py-1 pr-2 font-semibold text-right">URL</th>
+                    <th className="py-1 pr-2 font-semibold">Per website</th>
+                    <th className="py-1 font-semibold">Mesin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(job?.runs ?? []).slice(0, 12).map((r: any, i: number) => (
+                    <tr key={i} className="border-t border-gray-200 align-top">
+                      <td className="py-1 pr-2 whitespace-nowrap">{fmtWib(r.at)} WIB</td>
+                      <td className="py-1 pr-2">{TRIGGER_LABEL[r.trigger] || r.trigger}</td>
+                      <td className="py-1 pr-2">{r.mode === 'error' ? `GAGAL — ${r.error || ''}` : (MODE_LABEL[r.mode] || r.mode)}{r.repaired ? ` · ${r.repaired} judul diperbaiki` : ''}</td>
+                      <td className="py-1 pr-2 text-right">{r.urls}</td>
+                      <td className="py-1 pr-2">{Object.entries(r.sites || {}).map(([s, c]: any) => `${SITE_LABEL[s] || s} ${siteTotal(c)}`).join(' · ')}</td>
+                      <td className="py-1">{(r.engines || []).map((e: any) => `${e.ok ? '✅' : '❌'} ${String(e.engine).split(' ')[0]}`).join(' · ')} · {Math.round((r.durationMs || 0) / 1000)} dtk</td>
+                    </tr>
+                  ))}
+                  {!job?.runs?.length && (
+                    <tr><td colSpan={6} className="py-1 text-gray-500">Belum ada eksekusi tercatat.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+
         {/* Interval Setting */}
         <div>
-          <Label className="text-xs">📅 Jadwal Auto-Inspeksi</Label>
+          <Label className="text-xs">📅 Interval Submit Ulang SEMUA URL</Label>
           <select
             value={settings.seo_inspection_interval || '1week'}
             onChange={(e) => update('seo_inspection_interval', e.target.value)}
@@ -584,15 +671,15 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
             <option value="3months">3 Bulan</option>
           </select>
           <p className="text-[10px] text-gray-500 mt-1">
-            💡 Cron jalan tiap hari 03:00, lalu submit ke IndexNow (Bing/Yandex) + Google via sitemap bila interval terpenuhi — {intervalLabel[settings.seo_inspection_interval || '1week'] || '1 minggu'}. Pilihan: Harian / Mingguan / Bulanan.
+            💡 Cron jalan <strong>tiap malam 03.00–03.59 WIB dan selalu eksekusi</strong>: landing semua website (SGM, Ruang Iklan, CariRuang, OtoHub, Kartu Nama Digital) + URL yg berubah. Sesuai interval ini ({intervalLabel[settings.seo_inspection_interval || '1week'] || '1 minggu'}) <strong>semua URL disubmit ulang</strong> ke IndexNow.
           </p>
         </div>
 
         {/* Manual Inspect Button */}
         <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
-          <h4 className="font-bold text-xs text-purple-900 mb-2">🚀 Inspeksi Manual Sekarang</h4>
+          <h4 className="font-bold text-xs text-purple-900 mb-2">🚀 Submit Penuh Sekarang (semua website)</h4>
           <p className="text-[10px] text-purple-800 mb-2">
-            Klik tombol di bawah untuk submit sitemap + homepage ke IndexNow (Bing/Yandex/Naver) sekarang juga. Bing/Yandex crawl ulang dalam 8-24 jam; Google via sitemap (1-7 hari).
+            Submit <strong>semua URL</strong> — produk SGM/CariRuang/OtoHub, iklan Ruang Iklan, kartu nama digital, artikel + sitemap — ke IndexNow (Bing/Yandex/Naver) sekarang juga. Google tidak menerima ping: Google menemukan halaman lewat sitemap (robots.txt) dan link internal, waktunya tidak bisa dipastikan.
           </p>
           <Button
             onClick={runInspection}
@@ -600,12 +687,17 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
             className="bg-purple-600 hover:bg-purple-700 text-white h-8 text-xs w-full"
           >
             {inspecting ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : '🔍'}
-            {inspecting ? 'Mem-ping Google...' : 'Inspeksi Sekarang'}
+            {inspecting ? 'Menjalankan...' : 'Submit Penuh Sekarang'}
           </Button>
 
           {result && (
             <div className={`mt-2 p-2 rounded text-[10px] ${result.ok ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
               <div className="font-semibold">{result.message}</div>
+              {result.sites && (
+                <div className="mt-1">
+                  URL per website: {Object.entries(result.sites).map(([s, c]: any) => `${SITE_LABEL[s] || s} ${siteTotal(c)}`).join(' · ')} (total {result.urls} URL{result.repaired ? `, ${result.repaired} judul/H1 diperbaiki` : ''})
+                </div>
+              )}
               {result.results && (
                 <div className="mt-1 space-y-0.5">
                   {result.results.map((r: any, i: number) => (
@@ -617,19 +709,19 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
               )}
               {result.nextInspection && (
                 <div className="mt-1 text-purple-700">
-                  📅 Inspeksi berikutnya: {result.nextInspection}
+                  📅 Submit penuh otomatis berikutnya (bila interval terpenuhi): {result.nextInspection}
                 </div>
               )}
             </div>
           )}
         </div>
 
-        {/* Force Inspect All — submit ALL URLs ke Google, Bing, Yandex */}
+        {/* Force Inspect All — submit ALL URLs ke Bing, Yandex */}
         <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-          <h4 className="font-bold text-xs text-red-900 mb-1">⚡ Force Inspect All (Index Cepat 8-24 Jam)</h4>
+          <h4 className="font-bold text-xs text-red-900 mb-1">⚡ Force Inspect All Produk (Ruang Iklan + Produk)</h4>
           <p className="text-[10px] text-red-800 mb-2">
-            Submit <strong>SEMUA URL produk</strong> ke IndexNow (Bing/Yandex/Naver). Bing biasanya index dalam <strong>8-24 jam</strong>. Google via sitemap (1-7 hari).
-            <br/>⚠️ Jangan terlalu sering (maks 1x per hari) untuk hindari rate limit.
+            Submit <strong>SEMUA URL iklan & produk</strong> ke IndexNow (Bing/Yandex/Naver) lewat endpoint /api/seo/inspect-all. Fungsinya tumpang tindih dgn "Submit Penuh Sekarang" di atas.
+            <br/>⚠️ Jangan terlalu sering (maks 1x per hari) — submit berulang URL yg tidak berubah tidak menambah nilai.
           </p>
           <Button
             onClick={runForceInspectAll}
@@ -665,11 +757,12 @@ function SeoInspectionSection({ settings, update }: { settings: any, update: (ke
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
           <h4 className="font-bold text-xs text-blue-900 mb-1">📋 Cara Kerja Auto-Inspeksi:</h4>
           <ol className="text-[10px] text-blue-800 space-y-0.5 ml-4 list-decimal">
-            <li>Cron jalan tiap hari 03:00; bila interval terpenuhi → submit ke IndexNow</li>
-            <li>Bing/Yandex/Naver crawl ulang dalam 8-24 jam (via IndexNow)</li>
-            <li>Google discovery via sitemap (robots.txt) — index 1-7 hari</li>
-            <li>Lakukan inspeksi manual / Force Inspect All setelah upload produk baru</li>
-            <li>Cek status indexing di Google Search Console → "Pages" & Bing Webmaster Tools</li>
+            <li>Vercel Cron memanggil job tiap malam 03.00–03.59 WIB (UTC 20:00) — riwayatnya ada di kotak hijau/amber paling atas.</li>
+            <li>Tiap malam: submit landing semua website + URL produk/iklan/KND/kartu/artikel yg berubah sejak malam sebelumnya ke IndexNow (Bing/Yandex/Naver).</li>
+            <li>Sesuai interval (default 1 minggu): submit ulang SEMUA URL. Judul/H1/deskripsi hasil generator lama yg terpotong ikut diperbaiki otomatis.</li>
+            <li>Google tidak ikut IndexNow dan tidak menerima ping sitemap — Google menemukan halaman lewat robots.txt (Sitemap), link internal, dan crawl normal. Waktu index Google tidak bisa dipastikan oleh tools mana pun.</li>
+            <li>Index ≠ peringkat. Submit hanya meminta crawl; posisi di halaman Google ditentukan isi, keunikan, dan otoritas halaman — cek kebenaran status lewat Google Search Console (Pages / URL Inspection).</li>
+            <li>Set <span className="font-mono">CRON_SECRET</span> di Vercel (Settings → Environment Variables, Production) lalu redeploy supaya endpoint cron terkunci.</li>
           </ol>
         </div>
 

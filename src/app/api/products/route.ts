@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { pingContentIndexNow } from '@/lib/seo-indexnow'
 import { safePrice, safeBigIntField, createProductSafe } from '@/lib/safe-price'
+import { PRODUCT_BASIC_SELECT } from '@/lib/home-initial'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,14 +43,16 @@ export async function GET(req: NextRequest) {
   else if (sort === 'rating') orderBy = { rating: 'desc' }
   else if (sort === 'featured') orderBy = [{ isFeatured: 'desc' }, { createdAt: 'desc' }]
 
+  // fields=basic → hanya kolom kartu produk. Baris lengkap membawa seoKeywordsList ±150 KB per
+  // produk (beranda: 24 produk = ±3,6 MB JSON). Admin & fitur yg butuh field lengkap tidak memakai ini.
+  const basic = url.searchParams.get('fields') === 'basic'
+  const query = { where, orderBy, take: limit, skip: offset }
+
   const [products, total] = await Promise.all([
-    db.product.findMany({
-      where,
-      include: { category: { select: { id: true, name: true, slug: true } } },
-      orderBy,
-      take: limit,
-      skip: offset,
-    }),
+    // Dua panggilan terpisah (bukan spread ternary) supaya tipe argumen Prisma terinferensi benar.
+    basic
+      ? db.product.findMany({ ...query, select: PRODUCT_BASIC_SELECT })
+      : db.product.findMany({ ...query, include: { category: { select: { id: true, name: true, slug: true } } } }),
     db.product.count({ where }),
   ])
 

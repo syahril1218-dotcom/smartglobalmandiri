@@ -2,6 +2,9 @@ import { db } from '@/lib/db'
 import IklanKndCard from './knd-client'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { clipWords } from '@/lib/seo-text'
+import { httpImageUrl } from '@/lib/seo-jsonld'
+import { productPublicPath } from '@/lib/sub-sites'
 
 // force-dynamic: render saat request (hindari query DB saat build)
 export const dynamic = 'force-dynamic'
@@ -28,6 +31,22 @@ function parseImages(raw: string | null | undefined): string[] {
     if (Array.isArray(v)) return v.filter((x) => typeof x === 'string' && x)
   } catch {}
   return []
+}
+
+const norm = (s: unknown): string => String(s ?? '').replace(/\s+/g, ' ').trim()
+
+/**
+ * Judul <title> unik & maks 60 karakter, urut pilihan terbaik:
+ *   "Nama — Toko · Produk | Kartu Nama Digital" → "Nama — Toko · Produk" → potong di batas kata.
+ * Sebelumnya "Nama — Toko | Kartu Nama Digital {tier} SGM Store" (83 karakter, Google memotong) dan
+ * banyak kartu punya judul persis sama (nama+toko sama) → Google menganggapnya halaman kembar.
+ */
+function buildKndTitle(name: string, company: string, productName: string): string {
+  const who = company ? `${name} — ${company}` : name
+  const full = `${who} · ${productName} | Kartu Nama Digital`
+  if (Array.from(full).length <= 60) return full
+  const short = `${who} · ${productName}`
+  return Array.from(short).length <= 60 ? short : clipWords(short, 60)
 }
 
 // Ambil data KND berdasarkan slug — cari IklanProduk (approved) dulu, fallback ke Product
@@ -78,7 +97,8 @@ async function getKndData(slug: string): Promise<KndPayload | null> {
       image: product.imageUrl || '',
       additionalImages: parseImages(product.gambarTambahan),
       tier: tierOf(product.isFeatured, product.isPremium),
-      productUrl: `/produk/${product.slug}`,
+      // URL resmi produk (sub-site → /{siteId}/{slug}; SGM utama → /produk/{slug}) — aturan sama dgn sitemap.
+      productUrl: productPublicPath(product),
       source: 'sgm',
     }
   }
@@ -91,23 +111,38 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!data) {
     return { title: 'Kartu Nama Digital tidak ditemukan', robots: { index: false, follow: false } }
   }
-  const name = data.name
-  const company = data.company
-  const title = `${name}${company ? ` — ${company}` : ''} | Kartu Nama Digital ${TIER_LABEL[data.tier]} SGM Store`
-  const description = `Kartu Nama Digital ${TIER_LABEL[data.tier]} ${name}${company ? ` dari ${company}` : ''}. ${data.source === 'iklan' ? `Penjual iklan "${data.productName}" di Ruang Iklan` : `Produk "${data.productName}"`} SGM Store. Hubungi via WhatsApp.`
+  const name = norm(data.name)
+  const company = norm(data.company)
+  // absolute: tanpa itu root layout menambah " | PT. Smart Global Mandiri" → judul terpotong Google.
+  const title = buildKndTitle(name, company, data.productName)
+  const description = clipWords(
+    `Kartu Nama Digital ${TIER_LABEL[data.tier]} — ${name}${company ? ` dari ${company}` : ''}, kontak ${data.source === 'iklan' ? `penjual iklan "${data.productName}" di Ruang Iklan` : `produk "${data.productName}"`} SGM Store. Hubungi via WhatsApp${data.address ? `, ${data.address}` : ''}.`,
+    160,
+  )
+  const pageUrl = `${SITE_URL}/knd/${slug}`
+  const image = httpImageUrl(data.image)
   return {
-    title,
+    title: { absolute: title },
     description,
-    alternates: { canonical: `${SITE_URL}/knd/${slug}` },
+    alternates: { canonical: pageUrl },
     keywords: [name, company, 'kartu nama digital', 'digital card', 'ruang iklan', 'sgm store', data.productName, TIER_LABEL[data.tier].toLowerCase()],
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
+    },
     openGraph: {
       title, description,
       type: 'profile',
-      url: `${SITE_URL}/knd/${slug}`,
+      url: pageUrl,
       siteName: 'SGM Store',
-      images: data.image ? [{ url: data.image, width: 1200, height: 1200, alt: `${name} — ${data.productName}` }] : undefined,
+      ...(image ? { images: [{ url: image, alt: `${name} — ${data.productName}` }] } : {}),
     },
-    twitter: { card: 'summary_large_image', title, description },
+    twitter: {
+      card: 'summary_large_image',
+      title, description,
+      ...(image ? { images: [image] } : {}),
+    },
   }
 }
 
@@ -115,5 +150,75 @@ export default async function KndPage({ params }: { params: Promise<{ slug: stri
   const { slug } = await params
   const data = await getKndData(slug)
   if (!data) notFound()
-  return <IklanKndCard data={data} />
+
+  const name = norm(data.name)
+  const company = norm(data.company)
+  const title = buildKndTitle(name, company, data.productName)
+  const pageUrl = `${SITE_URL}/knd/${slug}`
+  const waDigits = String(data.whatsapp || '').replace(/\D/g, '')
+
+  // Kalimat pembuka yg terlihat pengunjung (bukan hanya utk mesin pencari): menjelaskan siapa yang
+  // di kartu ini + iklan/produk yg diwakilinya + lokasi. Sebelumnya isi halaman hanya nama, toko
+  // dan nama produk → 113 kartu dgn nama&toko sama nyaris identik.
+  const who = name + (company ? ` dari ${company}` : '')
+  const about = clipWords(
+    data.source === 'iklan'
+      ? `${who} adalah penjual iklan "${data.productName}" di Ruang Iklan SGM Store.`
+      : `${who} adalah kontak untuk produk "${data.productName}" di katalog SGM Store.`,
+    400,
+  ) + (data.address ? ` Lokasi: ${data.address}.` : '')
+
+  // Data terstruktur sesuai isi halaman: kartu profil seseorang (bukan Product — tidak ada harga).
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'ProfilePage',
+      '@id': pageUrl,
+      url: pageUrl,
+      name: title,
+      isPartOf: { '@type': 'WebSite', name: 'PT. Smart Global Mandiri', url: SITE_URL },
+      mainEntity: {
+        '@type': 'Person',
+        name,
+        worksFor: { '@type': 'Organization', name: company || 'PT. Smart Global Mandiri' },
+        ...(waDigits ? { telephone: `+${waDigits}` } : {}),
+        ...(data.address ? { address: { '@type': 'PostalAddress', streetAddress: data.address, addressCountry: 'ID' } } : {}),
+        ...(httpImageUrl(data.image) ? { image: httpImageUrl(data.image) } : {}),
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
+        { '@type': 'ListItem', position: 2, name: 'Kartu Nama Digital', item: `${SITE_URL}/digital-card` },
+        { '@type': 'ListItem', position: 3, name: title, item: pageUrl },
+      ],
+    },
+  ]
+
+  return (
+    <>
+      {jsonLd.map((ld, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />
+      ))}
+      <IklanKndCard data={data} />
+      {/* Teks + tautan internal terlihat pengunjung: halaman kartu dulu hanya punya 3 tautan */}
+      <section className="bg-white border-t border-gray-200">
+        <div className="max-w-2xl mx-auto px-4 py-6 text-sm leading-relaxed text-gray-700">
+          <h2 className="text-base font-bold text-gray-900 mb-2">
+            Kartu Nama Digital {name}{company ? ` — ${company}` : ''}
+          </h2>
+          <p>{about} Hubungi langsung lewat tombol WhatsApp di kartu.</p>
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-semibold text-blue-700">
+            <a href={data.productUrl} className="hover:underline">
+              Lihat {data.source === 'iklan' ? 'iklan' : 'produk'}: {data.productName}
+            </a>
+            <a href="/ruangiklan" className="hover:underline">Ruang Iklan SGM Store</a>
+            <a href="/digital-card" className="hover:underline">Buat Kartu Nama Digital Anda</a>
+          </p>
+        </div>
+      </section>
+    </>
+  )
 }

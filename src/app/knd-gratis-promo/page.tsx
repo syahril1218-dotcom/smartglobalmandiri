@@ -13,6 +13,9 @@ export const dynamic = 'force-dynamic'
 //
 // Jadi og:title HARUS ada (minimal ".") untuk dapat format LARGE PREVIEW
 export const metadata: Metadata = {
+  // Canonical → /digital-card: isi halaman identik (MarketingClient sama), URL berbeda hanya utk cache
+  // OG WhatsApp. Tanpa ini halaman mewarisi canonical beranda → Google menganggapnya salinan beranda.
+  alternates: { canonical: 'https://smartglobalmandiri.com/digital-card' },
   title: '.',
   description: '.',
   openGraph: {

@@ -10,6 +10,10 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
   title: 'Kartu Nama Digital — SGM Store',
   description: 'Kartu Nama Digital Profesional',
+  // Isi halaman identik dengan /digital-card (komponen MarketingClient sama); URL berbeda hanya agar
+  // WhatsApp mengambil poster OG baru. Canonical → /digital-card supaya Google tidak menganggapnya
+  // salinan beranda/antara-halaman-promo. Preview WhatsApp TIDAK terpengaruh (WA membaca og:*).
+  alternates: { canonical: 'https://smartglobalmandiri.com/digital-card' },
   openGraph: {
     title: 'Kartu Nama Digital — SGM Store',
     description: 'Kartu Nama Digital Profesional',
